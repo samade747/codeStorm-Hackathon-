@@ -7,7 +7,7 @@ import { today } from "@/lib/blood";
 import { getDb } from "@/lib/db";
 import { plural, ROLE, showDate } from "@/lib/format";
 import { mailOn } from "@/lib/mail";
-import { countryName, countryOptions, currencyOptions } from "@/lib/places";
+import { countryName, countryOptions, currencyOptions, zoneOptions } from "@/lib/places";
 import type { Donor } from "@/lib/service";
 import { changeLoginAction, deleteAccountAction, emailAlertsAction, profileAction, ownStaffPasswordAction, resendConfirmationAction } from "@/app/actions";
 
@@ -16,7 +16,7 @@ export const metadata = { title: "Your profile" };
 const CHECKED = { pending: "Waiting for approval", verified: "Verified", rejected: "Not verified" };
 
 type Summary = { joined: string; donations: number; requests: number };
-type Hospital = { address: string; license_no: string; currency: string; status: keyof typeof CHECKED };
+type Hospital = { address: string; license_no: string; currency: string; time_zone: string; status: keyof typeof CHECKED };
 
 export default async function Profile() {
   const user = await requireUser();
@@ -69,6 +69,7 @@ export default async function Profile() {
               <>
                 <Field label="Address" name="address" defaultValue={hospital.address} />
                 <Select label="Currency" name="currency" options={currencyOptions()} defaultValue={hospital.currency} hint="Used for new money requests" />
+                <Select label="Time zone" name="time_zone" options={[...new Map([[hospital.time_zone, hospital.time_zone], ...zoneOptions()])]} defaultValue={hospital.time_zone} hint="For your OPD hours" />
               </>
             )}
           </div>

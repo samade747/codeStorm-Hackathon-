@@ -16,6 +16,7 @@ Open http://localhost:3000. The site starts empty and keeps its data in `.data/l
 1. Sign up as a hospital, then log in as the admin and approve it.
 2. Sign up as a donor and as a patient's family, in the same city.
 3. As the family, ask for help. As the hospital, confirm it. As the donor, accept it.
+4. As the hospital, add an OPD. As the family, find the hospital, book a day and get a token. Then call it from the OPD queue.
 
 To see the site full of invented people instead, run `npm run demo`. It uses its own database and never touches real data.
 
@@ -28,6 +29,7 @@ One Next.js app with a Postgres database.
 | `lib/blood.ts` | Every medical rule: compatibility, age, weight, rest periods, ranking |
 | `lib/kinds.ts` | The things people can give |
 | `lib/service.ts` | Every action that changes data, with its permission checks |
+| `lib/opd.ts` | OPD departments, booking and the token queue |
 | `lib/account.ts` | Email links, password reset, the first admin, account deletion |
 | `lib/mail.ts` | Sending email, including alerts |
 | `components/panels`, `lib/panel.ts` | The dashboard of each role, and its side menu |

@@ -7,7 +7,7 @@ import { isBloodKind, KIND, KINDS, TRANSPLANTS, type Kind } from "@/lib/kinds";
 import { ActionForm } from "./ActionForm";
 import { Field, Select } from "./fields";
 
-export function RequestForm({ own, hospitals, min, max }: { own: boolean; hospitals: [number, string][]; min: string; max: string }) {
+export function RequestForm({ own, patient, hospitals, min, max }: { own: boolean; patient?: string; hospitals: [number, string][]; min: string; max: string }) {
   const [kind, setKind] = useState<Kind>("blood");
   const blood = isBloodKind(kind);
   const organ = kind === "organ";
@@ -23,8 +23,8 @@ export function RequestForm({ own, hospitals, min, max }: { own: boolean; hospit
         <p className="empty">Transplants are controlled by law, and paying for an organ is banned in most countries. So we never publish this request or look for a donor. It goes only to the hospital, whose transplant team will guide you.</p>
       )}
       <div className="grid2">
-        <Field label={own ? "Patient or ward" : "Patient name"} name="patient_name" maxLength={120} hint="Only you and the hospital see this" />
-        {!own && <Select label="Hospital" name="hospital_id" options={hospitals} hint="Where the patient is admitted" />}
+        <Field label={own ? "Patient or ward" : "Patient name"} name="patient_name" maxLength={120} defaultValue={patient} hint="Only you and the hospital see this" />
+        {!own && <Select label="Hospital" name="hospital_id" options={hospitals} hint="Where the patient is treated" />}
         {organ && <Select label="Organ or tissue" name="organ" options={TRANSPLANTS} />}
         {KIND[kind].item && (
           <Field key={kind} label={KIND[kind].item} name="item" maxLength={80} hint="Donors see this, so leave out the patient's name" />

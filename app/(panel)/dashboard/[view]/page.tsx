@@ -5,6 +5,7 @@ import { AdminAccounts, AdminActivity, AdminHospitals } from "@/components/panel
 import { DonorCard, DonorDonations, DonorHelp } from "@/components/panels/donor";
 import { MyRequests } from "@/components/panels/family";
 import { HospitalActivity, HospitalDonations, HospitalRequests, HospitalStaff, HospitalStock } from "@/components/panels/hospital";
+import { HospitalOpds, MyAppointments } from "@/components/panels/opd";
 import { currentUser, requireUser } from "@/lib/auth";
 import { VIEWS } from "@/lib/panel";
 import { hospitalStatus } from "@/lib/queries";
@@ -15,9 +16,9 @@ type View = (props: { user: User }) => ReactNode | Promise<ReactNode>;
 
 /** Which screen each role opens. A screen that is not listed for a role does not exist for it. */
 const SCREENS: Record<Role, Record<string, View>> = {
-  donor: { help: DonorHelp, donations: DonorDonations, requests: MyRequests, card: DonorCard },
-  requester: { requests: MyRequests },
-  hospital: { requests: HospitalRequests, donations: HospitalDonations, stock: HospitalStock, activity: HospitalActivity, staff: HospitalStaff },
+  donor: { help: DonorHelp, donations: DonorDonations, requests: MyRequests, appointments: MyAppointments, card: DonorCard },
+  requester: { requests: MyRequests, appointments: MyAppointments },
+  hospital: { opd: HospitalOpds, requests: HospitalRequests, donations: HospitalDonations, stock: HospitalStock, activity: HospitalActivity, staff: HospitalStaff },
   admin: { hospitals: AdminHospitals, accounts: AdminAccounts, activity: AdminActivity },
 };
 

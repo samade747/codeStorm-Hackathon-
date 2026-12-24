@@ -1,5 +1,6 @@
 import { addDays, eligibility, today, todayAtLatest } from "./blood";
 import type { DB } from "./db";
+import { showDate } from "./format";
 import { summary } from "./kinds";
 import { asBloodDonor, notify, releasePledges, type BloodRequest, type Donor } from "./service";
 
@@ -33,6 +34,14 @@ export async function runDaily(db: DB, day = today()): Promise<boolean> {
       await notify(q, rested, null, "remind", "Your rest period is over, so you can give blood again.");
       await q.query(`update donors set rest_told = last_donation where user_id = any($1::int[])`, [rested]);
     }
+
+    const places = await q.query<{ user_id: number; day: string; token: number; name: string; hospital: string }>(
+      `update appointments a set reminded = true from opds o, users h
+       where o.id = a.opd_id and h.id = o.hospital_id and a.user_id is not null and a.status = 'booked' and not a.reminded and a.day = $1
+       returning a.user_id, a.day, a.token, o.name, h.name hospital`, [addDays(day, 1)]);
+    for (const p of places)
+      await notify(q, [p.user_id], null, "opd", `Reminder: ${p.name} OPD at ${p.hospital} on ${showDate(p.day)}, token ${p.token}. If you cannot come, please cancel your place.`);
+    await q.query(`update appointments set status = case when status = 'called' then 'seen' else 'missed' end where status in ('booked','called') and day < $1`, [addDays(todayAtLatest(), -1)]);
 
     const late = await q.query<BloodRequest>(
       `update requests set status = 'cancelled' where status in ('open','pending') and needed_by < $1 returning *`,

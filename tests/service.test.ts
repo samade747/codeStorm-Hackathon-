@@ -4,6 +4,7 @@ import { addDays, today } from "../lib/blood";
 import { openLocal, type DB } from "../lib/db";
 import * as account from "../lib/account";
 import { prepareDemo } from "../lib/seed";
+import * as opd from "../lib/opd";
 import { runDaily } from "../lib/daily";
 import { toCsv } from "../lib/csv";
 import * as s from "../lib/service";
@@ -14,7 +15,7 @@ let hospital: s.User, other: s.User, family: s.User;
 let admin = 0;
 let n = 0;
 
-const base = () => ({ email: `u${++n}@x.pk`, password: "password1", consent: "on", phone: "+92 300 1234567", country: "PK", city: "Karachi" });
+const base = () => ({ email: `u${++n}@x.pk`, password: "password1", consent: "on", phone: "+92 300 1234567", country: "PK", city: "Karachi", type: "clinic", time_zone: "Asia/Karachi" });
 const load = async (id: number) => (await db.query<s.User>(`select * from users where id = $1`, [id]))[0];
 const donor = async (blood_group: string, extra = {}) =>
   s.register(db, { ...base(), role: "donor", gives: ["blood"], name: `Donor ${n}`, blood_group, gender: "male", dob: "1995-01-01", weight_kg: 70, ...extra });
@@ -227,7 +228,7 @@ test("a request uses its hospital's currency, and the new kinds work", async () 
 });
 
 test("each account changes only its own allowed profile fields", async () => {
-  const f = { name: "New Name", phone: "+44 20 7946 0000", country: "GB", city: "London", address: "Road 2", currency: "GBP" };
+  const f = { name: "New Name", phone: "+44 20 7946 0000", country: "GB", city: "London", address: "Road 2", time_zone: "Asia/Karachi", currency: "GBP" };
   await s.updateProfile(db, family, f);
   const { name, country, city } = await load(family.id);
   assert.deepEqual({ name, country, city }, { name: "New Name", country: "GB", city: "London" });
@@ -377,4 +378,86 @@ test("the daily jobs remind donors and close old requests, once a day", async ()
 test("downloads cannot run formulas, and keep commas and phone numbers", () => {
   const csv = toCsv([["a", "Name"], ["b", "Phone"]], [{ a: '=HYPERLINK("x"),y', b: "+92 300 1" }, { a: null, b: "-5" }]);
   assert.equal(csv, `\uFEFFName,Phone\r\n"'=HYPERLINK(""x""),y",+92 300 1\r\n,-5\r\n`);
+});
+
+const ALL_DAY = { name: "Children", days: ["0", "1", "2", "3", "4", "5", "6"], starts: "00:00", ends: "23:59", capacity: 2 };
+const openOpd = async (extra = {}) => {
+  await opd.saveOpd(db, hospital.id, { ...ALL_DAY, ...extra });
+  return (await opd.opdsOf(db, hospital.id)).at(-1)!;
+};
+const bookFor = (id: number, patient_name: string, day: string, by = family) => opd.book(db, by, id, { patient_name, phone: "+92 300 1234567", day });
+
+test("OPD places: tokens in order, never over the daily number, and only on open days", async () => {
+  const o = await openOpd();
+  const now = opd.clock("Asia/Karachi").day;
+  const day = addDays(now, 1);
+  const results = await Promise.allSettled(["A", "B", "C", "D"].map((p) => bookFor(o.id, p, day)));
+  assert.deepEqual(results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])).sort(), [1, 2]);
+  await fails(bookFor(o.id, "E", day), /full/);
+  await fails(bookFor(o.id, "E", addDays(now, 31)), /next 30 days/);
+  await fails(bookFor(o.id, "E", addDays(now, -1)), /next 30 days/);
+  await fails(bookFor(o.id, "E", addDays(now, 2), hospital), /as a patient/);
+  await bookFor(o.id, "E", addDays(now, 2));
+  await fails(bookFor(o.id, "e", addDays(now, 2)), /already has a place/);
+  const days = (await opd.openDays(db, o, "Asia/Karachi")).map((d) => d.day);
+  assert.ok(!days.includes(day) && days.includes(addDays(now, 2)));
+
+  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+  const other2 = await openOpd({ name: "Eyes", days: [String((weekday + 1) % 7)] });
+  await fails(bookFor(other2.id, "A", day), /closed on that day/);
+  await fails(opd.saveOpd(db, hospital.id, { ...ALL_DAY, days: [] }), /day of the week/);
+  await fails(opd.saveOpd(db, hospital.id, { ...ALL_DAY, starts: "14:00", ends: "09:00" }), /closing time/);
+  await fails(opd.saveOpd(db, other.id, ALL_DAY, o.id), /not found/);
+});
+
+test("the OPD queue calls in order, tells patients, and corrects mistakes", async () => {
+  const o = await openOpd({ capacity: 10 });
+  const now = opd.clock("Asia/Karachi").day;
+  for (const p of ["A", "B", "C"]) await bookFor(o.id, p, now);
+  assert.equal(await opd.addWalkIn(db, hospital.id, o.id, { patient_name: "Walk" }), 4);
+  await fails(opd.callNext(db, other.id, o.id), /not open/);
+
+  assert.equal(await opd.callNext(db, hospital.id, o.id), 1);
+  const told = (await db.query<{ body: string }>(`select body from notifications where user_id = $1 and kind = 'opd' order by id`, [family.id])).map((n) => n.body);
+  assert.match(told[0], /A's turn: token 1/);
+  assert.match(told[1], /ahead of C/);
+  const place = async (token: number) => (await opd.queueOf(db, o.id, now)).find((a) => a.token === token)!;
+  await opd.setPlace(db, hospital.id, (await place(1)).id, "missed");
+  assert.equal(await opd.callNext(db, hospital.id, o.id), 2);
+  await opd.setPlace(db, hospital.id, (await place(1)).id, "booked");
+  await fails(opd.setPlace(db, other.id, (await place(1)).id, "seen"), /not open/);
+  assert.equal(await opd.callNext(db, hospital.id, o.id), 1);
+  assert.equal((await place(2)).status, "seen");
+  await fails(opd.cancelBooking(db, family.id, (await place(1)).id), /no longer/);
+  await opd.cancelBooking(db, family.id, (await place(3)).id);
+  assert.equal(await opd.callNext(db, hospital.id, o.id), 4);
+  assert.equal(await opd.callNext(db, hospital.id, o.id), null);
+});
+
+test("cancelling an OPD day tells patients and stops booking, and reminders go out once", async () => {
+  const o = await openOpd({ capacity: 10 });
+  const now = opd.clock("Asia/Karachi").day;
+  const [soon, later] = [addDays(today(), 1), addDays(now, 5)];
+  await bookFor(o.id, "A", soon);
+  await bookFor(o.id, "B", later);
+  await runDaily(db);
+  const news = async () => (await db.query<{ body: string }>(`select body from notifications where user_id = $1 and kind = 'opd' order by id`, [family.id])).map((n) => n.body);
+  assert.equal((await news()).filter((b) => /^Reminder/.test(b)).length, 1);
+  assert.equal(await opd.closeDay(db, hospital.id, o.id, later), 1);
+  assert.match((await news()).at(-1)!, /cancelled the Children OPD/);
+  await fails(bookFor(o.id, "B", later), /closed on that day/);
+  await opd.reopenDay(db, hospital.id, o.id, later);
+  assert.equal(await bookFor(o.id, "B", later), 2);
+  await account.deleteAccount(db, family, { current_password: "password1" });
+  assert.equal((await db.query(`select 1 from appointments where patient_name <> 'Removed' or status = 'booked' or phone <> ''`)).length, 0);
+  await opd.removeOpd(db, hospital.id, o.id);
+  assert.equal((await opd.opdsOf(db, hospital.id)).length, 0);
+});
+
+test("the hospital's own clock decides the day, and times are spread over the session", () => {
+  const at = new Date("2026-03-01T20:30:00Z");
+  assert.deepEqual(opd.clock("Asia/Karachi", at), { day: "2026-03-02", time: "01:30" });
+  assert.deepEqual(opd.clock("America/Los_Angeles", at), { day: "2026-03-01", time: "12:30" });
+  const o = { starts: "09:00", ends: "13:00", capacity: 24 } as opd.Opd;
+  assert.deepEqual([1, 2, 24, 90].map((t) => opd.expectedTime(o, t)), ["09:00", "09:10", "12:50", "13:00"]);
 });

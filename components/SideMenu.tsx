@@ -14,7 +14,7 @@ export function SideMenu({ items }: { items: [string, string][] }) {
   }, [path]);
   return (
     <nav ref={list} aria-label="Dashboard">
-      {items.map(([href, name]) => <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>{name}</Link>)}
+      {items.map(([href, name]) => <Link key={href} href={href} aria-current={path === href || (href === "/dashboard/opd" && path.startsWith("/opd/")) ? "page" : undefined}>{name}</Link>)}
     </nav>
   );
 }

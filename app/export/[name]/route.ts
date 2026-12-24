@@ -21,6 +21,12 @@ const HOSPITAL: Record<string, File> = {
        from pledges p join requests r on r.id = p.request_id join users u on u.id = p.donor_id join donors d on d.user_id = p.donor_id
        where r.hospital_id = $1 and p.status = 'donated' order by p.closed_at desc`, [id])),
   },
+  appointments: {
+    columns: [["day", "Day"], ["department", "Department"], ["doctor", "Doctor"], ["token", "Token"], ["patient_name", "Patient"], ["phone", "Phone"], ["status", "Status"]],
+    rows: async (id) => (await getDb()).query(
+      `select a.day, o.name department, o.doctor, a.token, a.patient_name, a.phone, a.status
+       from appointments a join opds o on o.id = a.opd_id where o.hospital_id = $1 order by a.day desc, o.name, a.token`, [id]),
+  },
   requests: {
     columns: [["id", "Request"], ["day", "Asked on (UTC)"], ["patient_name", "Patient"], ["kind", "Type"], ["blood_group", "Blood group"], ["item", "Item"], ["units", "Needed"], ["units_filled", "Secured"], ["currency", "Currency"], ["urgency", "Urgency"], ["needed_by", "Needed by"], ["status", "Status"]],
     rows: async (id) => titled(await (await getDb()).query(

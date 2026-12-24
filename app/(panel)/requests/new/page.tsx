@@ -7,7 +7,7 @@ import { countryName } from "@/lib/places";
 
 export const metadata = { title: "Ask for help" };
 
-export default async function NewRequest() {
+export default async function NewRequest({ searchParams }: { searchParams: Promise<{ appointment?: string }> }) {
   const user = await requireUser();
   if (user.role === "admin") redirect("/dashboard");
   const own = user.role === "hospital";
@@ -15,13 +15,17 @@ export default async function NewRequest() {
     `select u.id, u.name, u.country, u.city from users u join hospitals h on h.user_id = u.id
      where h.status = 'verified' order by (u.country = $1) desc, (lower(u.city) = lower($2)) desc, u.country, u.city, u.name`, [user.country, user.city],
   );
+  // Opened from an OPD queue: the patient's name comes from the booking, not from the address.
+  const { appointment } = await searchParams;
+  const [booked] = own && typeof appointment === "string" && /^\d{1,9}$/.test(appointment) ? await (await getDb()).query<{ patient_name: string }>(
+    `select a.patient_name from appointments a join opds o on o.id = a.opd_id where a.id = $1 and o.hospital_id = $2`, [Number(appointment), user.id]) : [];
   return (
     <div className="medium">
       <h1>Ask for help</h1>
       <p className="lead">{own
         ? "Your hospital is verified, so donors are alerted as soon as you send this."
         : "The hospital confirms your request first. Then we alert donors."}</p>
-      <RequestForm own={own} hospitals={hospitals.map((h) => [h.id, `${h.name}, ${h.city}, ${countryName(h.country)}`])} min={today()} max={addDays(today(), 90)} />
+      <RequestForm own={own} patient={booked?.patient_name} hospitals={hospitals.map((h) => [h.id, `${h.name}, ${h.city}, ${countryName(h.country)}`])} min={today()} max={addDays(today(), 90)} />
     </div>
   );
 }

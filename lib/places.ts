@@ -19,3 +19,17 @@ export const countryOptions = (): [string, string][] =>
   CODES.map((c): [string, string] => [c, countryName(c)]).sort((a, b) => a[1].localeCompare(b[1], "en"));
 export const currencyOptions = (): [string, string][] =>
   Intl.supportedValuesOf("currency").map((c): [string, string] => [c, `${c}, ${money.of(c)}`]);
+
+/** The kinds of place that can join. They all work the same way. */
+export const FACILITY = { hospital: "Hospital", clinic: "Clinic", blood_bank: "Blood bank" } as const;
+export type Facility = keyof typeof FACILITY;
+
+export function isTimeZone(v: unknown): v is string {
+  try {
+    return typeof v === "string" && !!v && !!new Intl.DateTimeFormat("en", { timeZone: v });
+  } catch {
+    return false;
+  }
+}
+export const zoneOptions = (): [string, string][] =>
+  ["UTC", ...Intl.supportedValuesOf("timeZone").filter((z) => z !== "UTC")].map((z): [string, string] => [z, z.replaceAll("_", " ")]);

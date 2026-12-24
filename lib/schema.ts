@@ -132,6 +132,47 @@ alter table pledges add column if not exists reminded boolean not null default f
 -- The donation after which this donor was last told that they can give again.
 alter table donors add column if not exists rest_told date;
 
+alter table hospitals add column if not exists type text not null default 'hospital' check (type in ('hospital','clinic','blood_bank'));
+alter table hospitals add column if not exists time_zone text not null default 'UTC'; -- IANA name
+
+-- Outpatient departments. Days run from 0 for Sunday to 6 for Saturday, in the hospital's own time zone.
+create table if not exists opds (
+  id serial primary key,
+  hospital_id int not null references hospitals(user_id) on delete cascade,
+  name text not null,
+  doctor text not null default '',
+  days int[] not null,
+  starts text not null, -- HH:MM
+  ends text not null,
+  capacity int not null check (capacity > 0),
+  fee int not null default 0 check (fee >= 0),
+  active boolean not null default true
+);
+create index if not exists opds_hospital on opds (hospital_id);
+
+-- Days on which an outpatient department does not open after all.
+create table if not exists opd_closures (
+  opd_id int not null references opds(id) on delete cascade,
+  day date not null,
+  primary key (opd_id, day)
+);
+
+-- A place in the queue. It never holds the reason for the visit. A walk-in has no account.
+create table if not exists appointments (
+  id serial primary key,
+  opd_id int not null references opds(id) on delete cascade,
+  user_id int references users(id) on delete set null,
+  patient_name text not null,
+  phone text not null default '',
+  day date not null,
+  token int not null,
+  status text not null default 'booked' check (status in ('booked','called','seen','missed','cancelled')),
+  reminded boolean not null default false,
+  created_at timestamptz not null default now(),
+  unique (opd_id, day, token)
+);
+create index if not exists appointments_user on appointments (user_id, day);
+
 -- One row for each day on which the daily jobs ran.
 create table if not exists daily_runs (
   day date primary key

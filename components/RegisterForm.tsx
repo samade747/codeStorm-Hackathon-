@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import { FACILITY } from "@/lib/places";
 import { registerAction } from "@/app/actions";
 import { ActionForm } from "./ActionForm";
 import { DonorFields } from "./DonorFields";
@@ -9,13 +10,17 @@ import { Field, Select } from "./fields";
 const ROLES = [
   { id: "donor", title: "I want to give", text: "Blood, money, medicine, equipment, milk or time." },
   { id: "requester", title: "A patient needs help", text: "Ask on behalf of someone in a hospital." },
-  { id: "hospital", title: "I run a hospital desk", text: "Confirm requests, receive donors and track stock." },
+  { id: "hospital", title: "I run a hospital or clinic", text: "Find donors, run your OPD queue and track blood stock." },
 ] as const;
 
-export function RegisterForm({ countries, currencies, today, initial }: {
-  countries: [string, string][]; currencies: [string, string][]; today: string; initial: string;
+const never = () => () => {};
+
+export function RegisterForm({ countries, currencies, zones, today, initial }: {
+  countries: [string, string][]; currencies: [string, string][]; zones: [string, string][]; today: string; initial: string;
 }) {
   const [role, setRole] = useState(ROLES.some((r) => r.id === initial) ? initial : "donor");
+  // Unknown while the server draws the page, then filled in by the browser.
+  const zone = useSyncExternalStore(never, () => Intl.DateTimeFormat().resolvedOptions().timeZone, () => "");
   return (
     <ActionForm action={registerAction} className="stack">
       <div className="roles" role="radiogroup" aria-label="Account type">
@@ -28,7 +33,7 @@ export function RegisterForm({ countries, currencies, today, initial }: {
         ))}
       </div>
       <div className="grid2">
-        <Field label={role === "hospital" ? "Hospital name" : "Full name"} name="name" autoComplete="name" />
+        <Field label={role === "hospital" ? "Name of the hospital or clinic" : "Full name"} name="name" autoComplete="name" />
         <Field label="Phone" name="phone" type="tel" autoComplete="tel" placeholder="+44 20 7946 0000" hint="Include the country code" />
         <Field label="Email" name="email" type="email" autoComplete="email" />
         <Field label="Password" name="password" type="password" minLength={8} autoComplete="new-password" hint="At least 8 characters" />
@@ -36,8 +41,10 @@ export function RegisterForm({ countries, currencies, today, initial }: {
         <Field label="City" name="city" autoComplete="address-level2" hint="Donors are matched within a city" />
         {role === "hospital" && (
           <>
+            <Select label="Type" name="type" options={Object.entries(FACILITY)} />
             <Field label="Address" name="address" autoComplete="street-address" />
             <Select label="Currency" name="currency" options={currencies} hint="Used when you ask for money" />
+            <Select key={zone} label="Time zone" name="time_zone" options={zone && !zones.some(([z]) => z === zone) ? [[zone, zone], ...zones] : zones} defaultValue={zone} hint="For your OPD hours" />
             <Field label="Licence number" name="license_no" hint="An admin checks this before your desk opens" />
           </>
         )}

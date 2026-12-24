@@ -11,6 +11,7 @@ import { getDb, isDemo, type DB } from "@/lib/db";
 import { plural } from "@/lib/format";
 import { deliverAlerts, mailOn } from "@/lib/mail";
 import { DEMO_ACCOUNTS, DEMO_PASSWORD, isDemoAccount } from "@/lib/seed";
+import * as opd from "@/lib/opd";
 import * as service from "@/lib/service";
 
 export type FormState = { error?: string; ok?: string };
@@ -45,7 +46,7 @@ async function as(role: service.Role, work: (db: DB, user: service.User) => Prom
 
 /** Checkbox groups become lists; every other field is a single value. */
 const fieldsOf = (form: FormData): service.Fields => ({
-  ...Object.fromEntries(form), gives: form.getAll("gives"), organs: form.getAll("organs"),
+  ...Object.fromEntries(form), gives: form.getAll("gives"), organs: form.getAll("organs"), days: form.getAll("days"),
 });
 
 const idOf = (form: FormData) => {
@@ -282,6 +283,50 @@ export async function ownStaffPasswordAction(_: FormState, form: FormData): Prom
     await startSession({ userId: id, staffId: staff.id });
     return "Password saved. Your other devices were logged out.";
   });
+}
+
+// ---------- Outpatient departments ----------
+
+export async function saveOpdAction(_: FormState, form: FormData) {
+  return as("hospital", async (db, user) => {
+    await opd.saveOpd(db, user.id, fieldsOf(form), form.get("id") ? idOf(form) : undefined);
+    return "Saved. Patients can see it now.";
+  });
+}
+export async function removeOpdAction(_: FormState, form: FormData) {
+  return as("hospital", (db, user) => opd.removeOpd(db, user.id, idOf(form)));
+}
+export async function closeDayAction(_: FormState, form: FormData) {
+  return as("hospital", async (db, user) => `The day is cancelled. ${plural(await opd.closeDay(db, user.id, idOf(form), form.get("day")), "booking")} cancelled.`);
+}
+export async function reopenDayAction(_: FormState, form: FormData) {
+  return as("hospital", (db, user) => opd.reopenDay(db, user.id, idOf(form), form.get("day")));
+}
+export async function walkInAction(_: FormState, form: FormData) {
+  return as("hospital", async (db, user) => `Added. Give the patient token ${await opd.addWalkIn(db, user.id, idOf(form), fieldsOf(form))}.`);
+}
+export async function callNextAction(_: FormState, form: FormData) {
+  return as("hospital", async (db, user) => {
+    const token = await opd.callNext(db, user.id, idOf(form));
+    return token ? `Token ${token} called.` : "Nobody is waiting.";
+  });
+}
+export async function setPlaceAction(_: FormState, form: FormData) {
+  return as("hospital", async (db, user) => {
+    const to = form.get("to");
+    if (to !== "seen" && to !== "missed" && to !== "booked") throw new service.UserError("Choose what happened.");
+    await opd.setPlace(db, user.id, idOf(form), to);
+  });
+}
+export async function bookAction(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const state = await attempt(async () => { await opd.book(await getDb(), user, idOf(form), fieldsOf(form)); });
+  if (state.error) return state;
+  redirect("/dashboard/appointments");
+}
+export async function cancelBookingAction(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  return attempt(async () => opd.cancelBooking(await getDb(), user.id, idOf(form)));
 }
 
 // ---------- Admin and notifications ----------

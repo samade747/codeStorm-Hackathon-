@@ -6,6 +6,7 @@ import { GroupMark } from "@/components/Label";
 import { LocalTime } from "@/components/LocalTime";
 import { GROUPS } from "@/lib/blood";
 import { getDb } from "@/lib/db";
+import { clock } from "@/lib/opd";
 import { showDate, showVisit } from "@/lib/format";
 import { amount, isBloodKind, KIND, summary } from "@/lib/kinds";
 import { activityOf, donorsAt, hospitalStatus, requestsBy, staffOf, stockElsewhere, stockOf } from "@/lib/queries";
@@ -34,6 +35,10 @@ export async function HospitalHome({ user, code }: { user: User; code?: string }
      where r.hospital_id = $1 and p.status = 'donated' and p.closed_at >= $2`, [user.id, new Date(Date.now() - MONTH)]);
   const stock = await stockOf(user.id);
   const low = GROUPS.filter((g) => (stock[g] ?? 0) < LOW).length;
+  const [opd] = await (await getDb()).query<{ day_zone: string; opds: number }>(
+    `select h.time_zone day_zone, (select count(*) from opds o where o.hospital_id = h.user_id and o.active)::int opds from hospitals h where h.user_id = $1`, [user.id]);
+  const [{ waiting }] = await (await getDb()).query<{ waiting: number }>(
+    `select count(*)::int waiting from appointments a join opds o on o.id = a.opd_id where o.hospital_id = $1 and a.day = $2 and a.status = 'booked'`, [user.id, clock(opd.day_zone).day]);
   const visit = code ? await findVisit(await getDb(), user.id, code) : undefined;
 
   return (
@@ -43,6 +48,7 @@ export async function HospitalHome({ user, code }: { user: User; code?: string }
         <Link href="/requests/new" className="btn">Ask for help</Link>
       </div>
       <Tiles items={[
+        opd.opds ? { label: "OPD patients waiting", value: waiting, href: "/dashboard/opd" } : { label: "OPD booking", value: "Set up", href: "/dashboard/opd" },
         { label: "Requests to confirm", value: pending.length, href: "/dashboard/requests", alarm: pending.length > 0 },
         { label: "Donors on the way", value: coming.length, href: "/dashboard/donations" },
         { label: "Donations in 30 days", value: n.received, href: "/dashboard/donations" },

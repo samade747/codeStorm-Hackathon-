@@ -3,6 +3,7 @@ import { addDays, today, type Group } from "./blood";
 import type { DB } from "./db";
 import { hashPassword } from "./password";
 import type { Kind } from "./kinds";
+import { addWalkIn, saveOpd } from "./opd";
 import { acceptRequest, checkInDonor, createRequest, saveOrganCard, setStock, verifyRequest, type User } from "./service";
 
 export const DEMO_PASSWORD = "demo1234";
@@ -16,10 +17,10 @@ export const DEMO_ACCOUNTS = [
 ];
 
 const PLACES = {
-  Karachi: { country: "PK", currency: "PKR", dial: "92" },
-  London: { country: "GB", currency: "GBP", dial: "44" },
-  Nairobi: { country: "KE", currency: "KES", dial: "254" },
-  Toronto: { country: "CA", currency: "CAD", dial: "1" },
+  Karachi: { country: "PK", currency: "PKR", zone: "Asia/Karachi", dial: "92" },
+  London: { country: "GB", currency: "GBP", zone: "Europe/London", dial: "44" },
+  Nairobi: { country: "KE", currency: "KES", zone: "Africa/Nairobi", dial: "254" },
+  Toronto: { country: "CA", currency: "CAD", zone: "America/Toronto", dial: "1" },
 };
 
 const DONORS: [string, Group, "male" | "female", keyof typeof PLACES, string, number | null][] = [
@@ -79,8 +80,8 @@ async function seed(db: DB) {
   };
   const hospital = async (name: string, city: keyof typeof PLACES, address: string, status: string, email = "") => {
     const u = await user("hospital", name, city, email);
-    await db.query(`insert into hospitals (user_id, address, license_no, status, currency) values ($1,$2,$3,$4,$5)`, [
-      u.id, address, `DEMO-${1000 + u.id}`, status, PLACES[city].currency,
+    await db.query(`insert into hospitals (user_id, address, license_no, status, currency, time_zone, type) values ($1,$2,$3,$4,$5,$6,$7)`, [
+      u.id, address, `DEMO-${1000 + u.id}`, status, PLACES[city].currency, PLACES[city].zone, name.includes("Clinic") ? "clinic" : "hospital",
     ]);
     return u;
   };
@@ -104,6 +105,12 @@ async function seed(db: DB) {
 
   await db.query(`insert into staff (hospital_id, name, email, password_hash) values ($1, $2, $3, $4)`, [seaview.id, "Rabia Anwar", "staff@qatra.example", hash]);
   await setStock(db, riverside.id, "O+", 20);
+
+  const week = ["0", "1", "2", "3", "4", "5", "6"];
+  await saveOpd(db, seaview.id, { name: "Children", doctor: "Dr Nadia Karim", days: week, starts: "00:00", ends: "23:59", capacity: 40, fee: 800 });
+  await saveOpd(db, seaview.id, { name: "Heart", doctor: "Dr Imran Sheikh", days: ["1", "3", "5"], starts: "10:00", ends: "13:00", capacity: 20, fee: 1500 });
+  await saveOpd(db, riverside.id, { name: "General medicine", days: ["1", "2", "3", "4", "5"], starts: "09:00", ends: "17:00", capacity: 60 });
+  for (const patient_name of ["Sadia Aslam", "Yusuf Aslam", "Mehwish Tahir"]) await addWalkIn(db, seaview.id, 1, { patient_name });
 
   const levels: Record<Group, number> = { "O-": 2, "O+": 14, "A-": 3, "A+": 11, "B-": 1, "B+": 9, "AB-": 0, "AB+": 6 };
   for (const [g, units] of Object.entries(levels)) await setStock(db, seaview.id, g, units);

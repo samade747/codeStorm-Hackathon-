@@ -95,6 +95,7 @@ export async function deleteAccount(db: DB, user: User, f: Fields) {
   await db.tx(async (q) => {
     await q.query(`delete from notifications where user_id = $1 or request_id in (select id from requests where requester_id = $1)`, [user.id]);
     await q.query(`update requests set patient_name = 'Removed', note = '' where requester_id = $1`, [user.id]);
+    await q.query(`update appointments set status = case when status = 'booked' then 'cancelled' else status end, patient_name = 'Removed', phone = '', user_id = null where user_id = $1`, [user.id]);
     await q.query(`delete from organ_cards where user_id = $1`, [user.id]);
     await q.query(
       `update donors set gives = '{}', available = false, blood_group = null, gender = null, dob = null,

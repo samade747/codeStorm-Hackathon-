@@ -186,6 +186,16 @@ a.label:hover { box-shadow: 0 0 0 3px var(--ink); }
 .alarm b { color: var(--alarm); }
 .case { text-decoration: none; align-content: start; }
 
+.row > a, .row > strong { min-height: 24px; }
+.rows > li > .wide { flex: 1 1 100%; }
+.stack-in { display: grid; gap: 1rem; }
+.country .field { flex: 1 1 210px; max-width: 320px; }
+.token { display: flex; align-items: baseline; gap: .6rem; }
+.token b { font-size: 3rem; line-height: 1; font-weight: 800; }
+.token-small { font-size: 1.3rem; min-width: 2.4rem; }
+.screen { display: grid; gap: 1rem; justify-items: center; text-align: center; }
+.now-seeing { display: grid; font-size: 1.4rem; font-weight: 650; }
+.now-seeing b { font-size: clamp(9rem, 34vw, 20rem); line-height: 1; font-weight: 850; font-stretch: 112%; }
 .held { display: flex; flex-wrap: wrap; gap: .5rem .9rem; }
 .held span:not(.mark, .mark *) { display: inline-flex; align-items: center; gap: .35rem; }
 .full { width: 100%; }

@@ -3,6 +3,7 @@ import type { PublicRequest } from "@/components/Label";
 import { canGive, todayAtLatest, type Group } from "./blood";
 import { getDb } from "./db";
 import { isBloodKind, type Kind } from "./kinds";
+import type { Facility } from "./places";
 import type { BloodRequest, PledgeStatus, VisitPart } from "./service";
 
 /** The columns anyone may see. Patient names, notes and phone numbers are never in here. */
@@ -12,14 +13,14 @@ const PUBLIC = `r.id, r.kind, r.item, r.currency, r.blood_group, r.units, r.unit
 const URGENT_FIRST = `case r.urgency when 'critical' then 0 when 'urgent' then 1 else 2 end, r.needed_by, r.id`;
 
 /** Open requests anyone may see. Organ cases stay between the family and the hospital. */
-export async function openRequests(country?: string): Promise<PublicRequest[]> {
+export async function openRequests(country?: string, hospitalId?: number): Promise<PublicRequest[]> {
   return (await getDb()).query(
     `select ${PUBLIC} from requests r join users h on h.id = r.hospital_id
      join hospitals hp on hp.user_id = h.id and hp.status = 'verified'
      where r.status = 'open' and r.kind <> 'organ' and r.needed_by >= $1
-       and ($2::text is null or h.country = $2)
+       and ($2::text is null or h.country = $2) and ($3::int is null or h.id = $3)
      order by ${URGENT_FIRST} limit 100`,
-    [todayAtLatest(), country ?? null],
+    [todayAtLatest(), country ?? null, hospitalId ?? null],
   );
 }
 
@@ -139,3 +140,21 @@ export async function stockElsewhere(hospital: { id: number; country: string; ci
      where s.units > 0 and u.country = $2 and u.id <> $1 group by u.id
      order by (lower(u.city) = lower($3)) desc, u.city, u.name limit 50`, [hospital.id, hospital.country, hospital.city]);
 }
+
+export type Place = { id: number; name: string; type: Facility; address: string; city: string; country: string; phone: string; opds: number; needs: number };
+const PLACE = `select u.id, u.name, h.type, h.address, u.city, u.country, u.phone,
+    (select count(*) from opds o where o.hospital_id = u.id and o.active)::int opds,
+    (select count(*) from requests r where r.hospital_id = u.id and r.status = 'open' and r.kind <> 'organ' and r.needed_by >= $1)::int needs
+  from hospitals h join users u on u.id = h.user_id where h.status = 'verified'`;
+
+/** Verified places anyone can look up. The words can match a name, a city or a department. */
+export const findPlaces = async (f: { country?: string; type?: Facility; words?: string }): Promise<Place[]> =>
+  (await getDb()).query(
+    `${PLACE} and ($2::text is null or u.country = $2) and ($3::text is null or h.type = $3)
+       and ($4::text is null or strpos(lower(u.name || ' ' || u.city), lower($4)) > 0
+         or exists (select 1 from opds o where o.hospital_id = u.id and o.active and strpos(lower(o.name || ' ' || o.doctor), lower($4)) > 0))
+     order by u.country, u.city, u.name limit 100`, [todayAtLatest(), f.country ?? null, f.type ?? null, f.words || null]);
+export const placeById = async (id: number): Promise<Place | undefined> =>
+  (await (await getDb()).query<Place>(`${PLACE} and u.id = $2`, [todayAtLatest(), id]))[0];
+export const placeCountries = async (): Promise<string[]> =>
+  (await (await getDb()).query<{ country: string }>(`select distinct u.country from hospitals h join users u on u.id = h.user_id where h.status = 'verified'`)).map((r) => r.country);

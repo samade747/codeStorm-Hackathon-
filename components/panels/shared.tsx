@@ -40,7 +40,7 @@ export function AlertList({ alerts }: { alerts: Awaited<ReturnType<typeof alerts
     <ul className="alerts">
       {alerts.map((n) => (
         <li key={n.id} className={n.read ? "" : "unread"}>
-          <Link href={n.request_id ? `/requests/${n.request_id}` : "/dashboard"}>{n.body}</Link>
+          <Link href={n.request_id ? `/requests/${n.request_id}` : n.kind === "opd" ? "/dashboard/appointments" : "/dashboard"}>{n.body}</Link>
           <LocalTime at={new Date(n.created_at).toISOString()} />
         </li>
       ))}

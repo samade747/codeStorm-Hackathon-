@@ -5,22 +5,22 @@ import { getDb } from "@/lib/db";
 import { plural, ROLE, showDate } from "@/lib/format";
 import { KIND, type Kind } from "@/lib/kinds";
 import { mailOn } from "@/lib/mail";
-import { countryName } from "@/lib/places";
+import { countryName, FACILITY, type Facility } from "@/lib/places";
 import { activityOf } from "@/lib/queries";
 import type { Role } from "@/lib/service";
 import { ActivityRows, Tiles } from "./shared";
 
-type Hospital = { id: number; name: string; country: string; city: string; phone: string; address: string; license_no: string; status: string; email: string; confirmed: boolean };
+type Hospital = { id: number; name: string; country: string; city: string; phone: string; address: string; license_no: string; status: string; type: Facility; email: string; confirmed: boolean };
 
 const hospitalList = async () => (await getDb()).query<Hospital>(
-  `select u.id, u.name, u.country, u.city, u.phone, h.address, h.license_no, h.status, u.email, u.email_confirmed_at is not null confirmed
+  `select u.id, u.name, u.country, u.city, u.phone, h.address, h.license_no, h.status, h.type, u.email, u.email_confirmed_at is not null confirmed
    from hospitals h join users u on u.id = h.user_id order by (h.status = 'pending') desc, u.name`);
 
 const HospitalRows = ({ items }: { items: Hospital[] }) => (
   <ul className="rows">
     {items.map((h) => (
       <li key={h.id}>
-        <span className="grow"><strong>{h.name}</strong><small>{h.address}, {h.city}, {countryName(h.country)}. Licence {h.license_no}. {h.phone}, {h.email}{mailOn() && !h.confirmed && " (email not confirmed)"}</small></span>
+        <span className="grow"><strong>{h.name}</strong><small>{FACILITY[h.type]}. {h.address}, {h.city}, {countryName(h.country)}. Licence {h.license_no}. {h.phone}, {h.email}{mailOn() && !h.confirmed && " (email not confirmed)"}</small></span>
         {h.status === "pending" ? (
           <ActionForm action={reviewHospitalAction} className="row">
             <input type="hidden" name="id" value={h.id} />

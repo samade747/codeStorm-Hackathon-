@@ -7,7 +7,7 @@ import {
   type Candidate, type Gender, type Group, type Urgency,
 } from "./blood";
 import { amount, isBloodKind, isKind, KIND, ORGANS, PUBLIC_KINDS, summary, TRANSPLANTS, type Kind } from "./kinds";
-import { isCountry, isCurrency } from "./places";
+import { FACILITY, isCountry, isCurrency, isTimeZone, type Facility } from "./places";
 import type { DB, Q } from "./db";
 import { mailOn } from "./mail";
 import { checkPassword, hashPassword } from "./password";
@@ -36,19 +36,19 @@ export const isLive = (r: { status: RequestStatus; needed_by: string | null }) =
 
 const first = <T>(rows: T[]): T | undefined => rows[0];
 
-function text(value: unknown, label: string, max = 120): string {
+export function text(value: unknown, label: string, max = 120): string {
   const v = String(value ?? "").trim();
   if (!v) throw new UserError(`${label} is required.`);
   if (v.length > max) throw new UserError(`${label} is too long.`);
   return v;
 }
-function whole(value: unknown, label: string, min: number, max: number): number {
+export function whole(value: unknown, label: string, min: number, max: number): number {
   const n = Number(value);
   if (String(value ?? "").trim() === "" || !Number.isInteger(n) || n < min || n > max)
     throw new UserError(`${label} must be a whole number from ${min} to ${max}.`);
   return n;
 }
-function date(value: unknown, label: string): string {
+export function date(value: unknown, label: string): string {
   const v = String(value ?? "");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v)) || addDays(v, 0) !== v)
     throw new UserError(`${label} is not a valid date.`);
@@ -62,7 +62,7 @@ function group(value: unknown): Group {
   if (!isGroup(value)) throw new UserError("Choose a blood group.");
   return value;
 }
-function phone(value: unknown): string {
+export function phone(value: unknown): string {
   const v = text(value, "Phone number", 20);
   if (!/^\+?[\d\s-]{9,18}$/.test(v)) throw new UserError("Enter a valid phone number.");
   return v;
@@ -87,6 +87,14 @@ function currency(value: unknown): string {
   if (!isCurrency(value)) throw new UserError("Choose a currency.");
   return value;
 }
+
+function timeZone(value: unknown): string {
+  if (!isTimeZone(value)) throw new UserError("Choose a time zone.");
+  return value;
+}
+const facility = (f: Record<string, unknown>) => ({
+  type: oneOf(f.type, Object.keys(FACILITY) as Facility[], "kind of place"), zone: timeZone(f.time_zone),
+});
 
 export function notify(q: Q, userIds: number[], requestId: number | null, kind: string, body: string) {
   return q.query(
@@ -113,7 +121,7 @@ export async function limit(db: DB, key: string, max: number, minutes: number) {
 }
 
 /** When email is on, people must prove their address before they act on requests. */
-async function requireConfirmed(q: Q, userId: number) {
+export async function requireConfirmed(q: Q, userId: number) {
   if (!mailOn()) return;
   const [u] = await q.query<{ ok: boolean }>(`select email_confirmed_at is not null ok from users where id = $1`, [userId]);
   if (!u.ok) throw new UserError("Confirm your email first. You can send the link again from your profile.");
@@ -150,7 +158,7 @@ function donorFields(f: Fields) {
 
 export async function register(db: DB, f: Fields): Promise<number> {
   const role = oneOf(f.role, ["donor", "requester", "hospital"] as const, "account type");
-  const name = text(f.name, role === "hospital" ? "Hospital name" : "Full name");
+  const name = text(f.name, role === "hospital" ? "Name" : "Full name");
   if (!f.consent) throw new UserError("Agree to the privacy notice to sign up.");
   const email = emailAddress(f.email);
   const password = newPassword(f.password);
@@ -160,7 +168,7 @@ export async function register(db: DB, f: Fields): Promise<number> {
   const health = gives.some(isBloodKind) ? donorFields(f) : null;
   const hospital =
     role === "hospital"
-      ? { address: text(f.address, "Address", 200), license: text(f.license_no, "Licence number", 60), currency: currency(f.currency) }
+      ? { address: text(f.address, "Address", 200), license: text(f.license_no, "Licence number", 60), currency: currency(f.currency), ...facility(f) }
       : null;
   const hash = await hashPassword(password);
 
@@ -182,11 +190,11 @@ export async function register(db: DB, f: Fields): Promise<number> {
           health?.weight ?? null, health?.last ?? null],
       );
     if (hospital) {
-      await q.query(`insert into hospitals (user_id, address, license_no, currency) values ($1,$2,$3,$4)`, [
-        user.id, hospital.address, hospital.license, hospital.currency,
+      await q.query(`insert into hospitals (user_id, address, license_no, currency, type, time_zone) values ($1,$2,$3,$4,$5,$6)`, [
+        user.id, hospital.address, hospital.license, hospital.currency, hospital.type, hospital.zone,
       ]);
       const admins = await q.query<{ id: number }>(`select id from users where role = 'admin'`);
-      await notify(q, admins.map((a) => a.id), null, "review", `${name} asked to join as a hospital.`);
+      await notify(q, admins.map((a) => a.id), null, "review", `${name} asked to join. Check its licence.`);
     }
     return user.id;
   });
@@ -247,9 +255,10 @@ export async function updateProfile(db: DB, user: User, f: Fields) {
     // The name, city and licence were checked by an admin, so they stay as they were approved.
     const address = text(f.address, "Address", 200);
     const cash = currency(f.currency);
+    const zone = timeZone(f.time_zone);
     return db.tx(async (q) => {
       await q.query(`update users set phone = $2 where id = $1`, [user.id, tel]);
-      await q.query(`update hospitals set address = $2, currency = $3 where user_id = $1`, [user.id, address, cash]);
+      await q.query(`update hospitals set address = $2, currency = $3, time_zone = $4 where user_id = $1`, [user.id, address, cash, zone]);
     });
   }
   const name = text(f.name, "Full name");
@@ -415,7 +424,7 @@ async function lockForHospital(q: Q, id: number, hospitalId: number) {
   return r;
 }
 
-async function requireVerified(q: Q, hospitalId: number) {
+export async function requireVerified(q: Q, hospitalId: number) {
   const h = first(await q.query<{ status: string }>(`select status from hospitals where user_id = $1`, [hospitalId]));
   if (h?.status !== "verified") throw new UserError("Your hospital has not been verified yet.");
 }

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { RegisterForm } from "@/components/RegisterForm";
 import { currentUser } from "@/lib/auth";
 import { today } from "@/lib/blood";
-import { countryOptions, currencyOptions } from "@/lib/places";
+import { countryOptions, currencyOptions, zoneOptions } from "@/lib/places";
 
 export const metadata = { title: "Sign up" };
 
@@ -13,7 +13,7 @@ export default async function Register({ searchParams }: { searchParams: Promise
   return (
     <div className="medium">
       <h1>Sign up</h1>
-      <RegisterForm key={role} countries={countryOptions()} currencies={currencyOptions()} today={today()} initial={role} />
+      <RegisterForm key={role} countries={countryOptions()} currencies={currencyOptions()} zones={zoneOptions()} today={today()} initial={role} />
       <p>Already have an account? <Link href="/login">Log in</Link></p>
     </div>
   );
