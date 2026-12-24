@@ -8,9 +8,9 @@ import { RequestLabel } from "@/components/Label";
 import { opdFacts, opdTitle } from "@/components/panels/opd";
 import { currentUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { showDate } from "@/lib/format";
+import { DAYS, showDate } from "@/lib/format";
 import { withNext } from "@/lib/next";
-import { DAYS, openDays, opdsOf } from "@/lib/opd";
+import { openDays, openTimes, opdsOf } from "@/lib/opd";
 import { countryName, FACILITY } from "@/lib/places";
 import { openRequests, placeById } from "@/lib/queries";
 
@@ -29,7 +29,10 @@ export default async function HospitalPage({ params }: Props) {
   if (!p) notFound();
   const db = await getDb();
   const user = await currentUser();
-  const opds = await opdsOf(db, p.id);
+  const all = await opdsOf(db, p.id);
+  const opds = all.filter((o) => !o.slot_minutes);
+  const doctors = all.filter((o) => o.slot_minutes);
+  const times = await openTimes(db, doctors);
   const days = await Promise.all(opds.map((o) => openDays(db, o, o.time_zone)));
   const needs = await openRequests(undefined, p.id);
   const canBook = user?.role === "donor" || user?.role === "requester";
@@ -40,6 +43,22 @@ export default async function HospitalPage({ params }: Props) {
         <p className="lead">{FACILITY[p.type]}. {p.address}, {p.city}, {countryName(p.country)}</p>
         <p><a href={`tel:${p.phone}`}>Call {p.phone}</a></p>
       </header>
+      {doctors.length > 0 && (
+        <section>
+          <h2>Doctors</h2>
+          <p className="muted">Book the time that suits you.</p>
+          <ul className="rows">{doctors.map((o) => {
+            const next = times.get(o.id)?.[0];
+            return (
+              <li key={o.id}>
+                <span className="grow"><strong>{o.doctor}</strong><small>{o.name}. {opdFacts(o)}</small></span>
+                <span className="tag">{next ? `Next free: ${showDate(next.day)}, ${next.times[0]}` : "Fully booked"}</span>
+                {next && <Link href={`/doctors/${o.id}`} className="btn btn-small">See times</Link>}
+              </li>
+            );
+          })}</ul>
+        </section>
+      )}
       {opds.length > 0 && (
         <section>
           <h2>OPD</h2>

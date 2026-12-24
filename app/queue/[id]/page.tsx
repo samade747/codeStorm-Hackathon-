@@ -20,10 +20,10 @@ export default async function WaitingRoom({ params }: { params: Promise<{ id: st
   return (
     <div className="screen">
       <AutoRefresh seconds={10} />
-      <h1>{opdTitle(o)}</h1>
+      <h1>{o.slot_minutes ? o.doctor : opdTitle(o)}</h1>
       <p className="lead">{o.hospital}</p>
       {await isClosed(db, o.id, day) ? <p className="now-seeing"><span>Closed today</span></p>
-        : <p className="now-seeing"><span>Now seeing</span><b aria-live="polite">{current?.token ?? "–"}</b></p>}
+        : <p className="now-seeing" aria-live="polite">{current ? <><span>Now seeing</span><b>{current.token}</b></> : <span>{next.length ? "Starting soon" : "Nobody is waiting"}</span>}</p>}
       {next.length > 0 && <p className="lead">Next: {next.slice(0, 5).map((a) => a.token).join(", ")}{next.length > 5 && `, and ${next.length - 5} more`}</p>}
       <p className="no-print"><Link href={`/hospitals/${o.hospital_id}`}>About {o.hospital}</Link></p>
     </div>

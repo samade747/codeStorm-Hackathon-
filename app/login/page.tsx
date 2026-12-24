@@ -25,7 +25,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
         <Field label="Password" name="password" type="password" autoComplete="current-password" />
         <button className="btn">Log in</button>
       </ActionForm>
-      <p>New here? <Link href={withNext(next?.startsWith("/hospitals") ? "/register?role=requester" : "/register", next)}>Sign up</Link></p>
+      <p>New here? <Link href={withNext(next && !next.startsWith("/requests") ? "/register?role=requester" : "/register", next)}>Sign up</Link></p>
       {mailOn() && <p><Link href="/forgot">Forgot your password?</Link></p>}
       {isDemo() && (
         <section className="panel">

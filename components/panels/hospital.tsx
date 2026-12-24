@@ -52,7 +52,7 @@ export async function HospitalHome({ user, code }: { user: SessionUser; code?: s
         <Link href="/requests/new" className="btn">Ask for help</Link>
       </div>
       <Tiles items={[
-        opd.opds ? { label: "OPD patients waiting", value: waiting, href: "/dashboard/opd" } : { label: "OPD booking", value: "Set up", href: "/dashboard/opd" },
+        opd.opds ? { label: "Patients waiting today", value: waiting, href: "/dashboard/opd" } : { label: "Doctors and OPD", value: "Set up", href: "/dashboard/opd" },
         { label: "Requests to confirm", value: pending.length, href: "/dashboard/requests", alarm: pending.length > 0 },
         { label: "Donors on the way", value: coming.length, href: "/dashboard/donations" },
         { label: "Donations in 30 days", value: n.received, href: "/dashboard/donations" },

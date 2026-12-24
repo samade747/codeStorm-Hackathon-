@@ -11,12 +11,12 @@ export default function Privacy() {
         <li><strong>Blood donors:</strong> blood group, gender, date of birth, weight and donation dates. We use them to check that giving is safe for you and suits the patient.</li>
         <li><strong>Families:</strong> the patient&apos;s name, what they need, the hospital and your note.</li>
         <li><strong>Hospital staff:</strong> name, work email and what they did for the hospital. The name stays in the activity list after they leave.</li>
-        <li><strong>OPD patients:</strong> the patient&apos;s name, a phone number, the department, the day and the token number. We never ask why you are going, but the department can hint at it.</li>
+        <li><strong>Patients who book a visit:</strong> the patient&apos;s name, a phone number, the doctor or department, the day, the time and the token number. We never ask why you are going, but the department can hint at it.</li>
         <li><strong>Organ donor card holders:</strong> the organs you chose and your family contact.</li>
       </ul>
       <h2>Who sees it</h2>
       <ul>
-        <li><strong>The public</strong> sees what is needed, the hospital, the city and the date. It also sees each hospital&apos;s address and phone, its OPD hours and the token numbers in today&apos;s queue. Never a patient&apos;s name, a note or a private phone number.</li>
+        <li><strong>The public</strong> sees what is needed, the hospital, the city and the date. It also sees each hospital&apos;s address and phone, its doctors and OPD hours, which times are free, and the token numbers in today&apos;s queue. Never a patient&apos;s name, a note or a private phone number.</li>
         <li><strong>The hospital</strong> named in a request sees the patient, the family&apos;s contact, and the name, number and planned visit of each donor who accepts. It can download these records.</li>
         <li><strong>The family</strong> sees a donor&apos;s first name only.</li>
         <li><strong>Hospitals with your organ card code</strong> can open your card. We tell you each time.</li>

@@ -490,3 +490,97 @@ test("logging in returns only to pages of this site", () => {
   assert.equal(withNext("/register?role=donor", "/requests/1"), "/register?role=donor&next=%2Frequests%2F1");
   assert.equal(withNext("/login"), "/login");
 });
+
+const DOCTOR = { name: "Skin", doctor: "Dr A", days: ["0", "1", "2", "3", "4", "5", "6"], starts: "09:00", ends: "10:00", slot_minutes: "20" };
+const openDoctor = async (extra = {}) => {
+  await opd.saveOpd(db, hospital.id, { ...DOCTOR, ...extra });
+  return (await opd.findDoctors(db, {})).at(-1)!;
+};
+const timeWith = (id: number, patient_name: string, day: string, time: string, by = family) => opd.book(db, by, id, { patient_name, phone: "+92 300 1234567", day, time });
+const timesOn = async (id: number, day: string) => (await opd.openTimes(db, [(await opd.opdById(db, id))!])).get(id)!.find((d) => d.day === day)?.times ?? [];
+const newsFor = async (id: number) => (await db.query<{ body: string }>(`select body from notifications where user_id = $1 and kind = 'opd' order by id`, [id])).map((n) => n.body);
+
+test("a doctor's time goes to one patient only, and only real times can be booked", async () => {
+  const o = await openDoctor();
+  const day = addDays(opd.clock("Asia/Karachi").day, 1);
+  assert.deepEqual(await timesOn(o.id, day), ["09:00", "09:20", "09:40"]);
+  const race = await Promise.allSettled(["A", "B", "C"].map((p) => timeWith(o.id, p, day, "09:20")));
+  assert.equal(race.filter((r) => r.status === "fulfilled").length, 1);
+  assert.deepEqual(await timesOn(o.id, day), ["09:00", "09:40"]);
+  for (const bad of ["09:10", "10:00", "08:40", "nonsense"]) await fails(timeWith(o.id, "D", day, bad), /no longer free/);
+  await fails(timeWith(o.id, "D", day, ""), /Choose a time/);
+  await fails(timeWith(o.id, "D", addDays(day, 31), "09:00"), /next 30 days/);
+  await fails(opd.saveOpd(db, hospital.id, { ...DOCTOR, slot_minutes: "90" }), /shorter than one visit/);
+  await fails(opd.saveOpd(db, hospital.id, { ...DOCTOR, doctor: "" }), /Doctor is required/);
+  await fails(opd.saveOpd(db, hospital.id, { ...DOCTOR, slot_minutes: "", capacity: 5 }, o.id), /not found/);
+});
+
+test("free times leave out the past and anything a longer booking covers", () => {
+  const o = { starts: "09:00", ends: "11:00", slot_minutes: 30 };
+  const now = { day: "2026-03-02", time: "09:30" };
+  assert.deepEqual(opd.freeTimes(o, "2026-03-02", now, []), ["10:00", "10:30"]);
+  assert.deepEqual(opd.freeTimes(o, "2026-03-03", now, [{ due: "09:20", minutes: 20 }]), ["10:00", "10:30"]);
+  assert.deepEqual(opd.freeTimes(o, "2026-03-03", now, [{ due: "09:30", minutes: 0 }]), ["09:00", "09:30", "10:00", "10:30"]);
+});
+
+test("moving an appointment frees the old time, and only its owner can move it", async () => {
+  const o = await openDoctor();
+  const [a, b] = [1, 2].map((n) => addDays(opd.clock("Asia/Karachi").day, n));
+  await timeWith(o.id, "A", a, "09:00");
+  await timeWith(o.id, "B", a, "09:20");
+  const [mine] = (await opd.placesOf(db, family.id)).filter((p) => p.patient_name === "A");
+  await fails(opd.moveBooking(db, family.id, mine.place_id, { day: a, time: "09:20" }), /no longer free/);
+  await fails(opd.moveBooking(db, hospital.id, mine.place_id, { day: b, time: "09:00" }), /can no longer be moved/);
+  await opd.moveBooking(db, family.id, mine.place_id, { day: a, time: "09:40" });
+  assert.deepEqual(await timesOn(o.id, a), ["09:00"]);
+  await opd.moveBooking(db, family.id, mine.place_id, { day: b, time: "09:00" });
+  assert.deepEqual(await timesOn(o.id, a), ["09:00", "09:40"]);
+  assert.deepEqual(await timesOn(o.id, b), ["09:20", "09:40"]);
+  await opd.cancelBooking(db, family.id, mine.place_id);
+  await fails(opd.moveBooking(db, family.id, mine.place_id, { day: a, time: "09:00" }), /can no longer be moved/);
+});
+
+test("staff book follow-ups and cancel single bookings, and the patient is told", async () => {
+  const o = await openDoctor();
+  const [a, b] = [1, 2].map((n) => addDays(opd.clock("Asia/Karachi").day, n));
+  await timeWith(o.id, "A", a, "09:00");
+  const [first] = await opd.queueOf(db, o.id, a);
+  await fails(opd.bookForPatient(db, other.id, o.id, { from: first.id, day: b, time: "09:00" }), /not open/);
+  const made = await opd.bookForPatient(db, hospital.id, o.id, { from: first.id, patient_name: "Ignored", day: b, time: "09:00" });
+  assert.deepEqual(made, { day: b, time: "09:00", token: 1 });
+  assert.match((await newsFor(family.id)).at(-1)!, /booked A with Dr A .* at 09:00/);
+  await opd.bookForPatient(db, hospital.id, o.id, { patient_name: "Caller", day: b, time: "09:20" });
+  await fails(opd.cancelForPatient(db, other.id, first.id), /not open/);
+  await opd.cancelForPatient(db, hospital.id, first.id);
+  assert.match((await newsFor(family.id)).at(-1)!, /had to cancel A's appointment/);
+  await fails(opd.cancelForPatient(db, hospital.id, first.id), /already changed/);
+  assert.deepEqual((await opd.queueOf(db, o.id, b)).map((x) => x.patient_name), ["A", "Caller"]);
+});
+
+test("changing a doctor's hours cancels only what no longer fits, and the name stays while patients are booked", async () => {
+  const o = await openDoctor();
+  const day = addDays(opd.clock("Asia/Karachi").day, 1);
+  await timeWith(o.id, "Early", day, "09:00");
+  await timeWith(o.id, "Late", day, "09:40");
+  await fails(opd.saveOpd(db, hospital.id, { ...DOCTOR, doctor: "Dr B" }, o.id), /Patients have booked Dr A/);
+  await opd.saveOpd(db, hospital.id, { ...DOCTOR, starts: "09:15", ends: "10:15", slot_minutes: "15" }, o.id);
+  assert.deepEqual((await opd.queueOf(db, o.id, day)).map((x) => x.patient_name), ["Late"]);
+  assert.deepEqual(await timesOn(o.id, day), ["09:15", "10:00"]);
+  assert.equal((await newsFor(family.id)).filter((n) => /Early's appointment/.test(n)).length, 1);
+});
+
+test("a doctor's queue goes by time, not by who booked first", async () => {
+  const o = await openDoctor({ starts: "00:00", ends: "23:59" });
+  const { day } = opd.clock("Asia/Karachi");
+  for (const [name, due] of [["Third", "23:20"], ["First", "00:20"], ["Second", "12:00"]])
+    await db.query(`insert into appointments (opd_id, user_id, patient_name, day, token, due, minutes) select $1, $2, $3, $4::date, count(*) + 1, $5, 20 from appointments`, [o.id, family.id, name, day, due]);
+  assert.deepEqual((await opd.queueOf(db, o.id, day)).map((a) => a.patient_name), ["First", "Second", "Third"]);
+  assert.equal(await opd.callNext(db, hospital.id, o.id, 0), 2);
+  assert.equal((await opd.placesOf(db, family.id)).find((p) => p.patient_name === "Third")!.ahead, 1);
+});
+
+test("hospital times become the right moment, also across a clock change", () => {
+  assert.equal(opd.instant("Asia/Karachi", "2026-03-02", "09:00").toISOString(), "2026-03-02T04:00:00.000Z");
+  assert.equal(opd.instant("Europe/London", "2026-03-29", "09:00").toISOString(), "2026-03-29T08:00:00.000Z");
+  assert.equal(opd.instant("America/New_York", "2026-11-01", "09:00").toISOString(), "2026-11-01T14:00:00.000Z");
+});

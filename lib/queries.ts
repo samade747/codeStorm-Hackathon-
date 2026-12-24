@@ -144,9 +144,10 @@ export async function stockElsewhere(hospital: { id: number; country: string; ci
      order by (lower(u.city) = lower($3)) desc, u.city, u.name limit 50`, [hospital.id, hospital.country, hospital.city]);
 }
 
-export type Place = { id: number; name: string; type: Facility; address: string; city: string; country: string; phone: string; opds: number; needs: number };
+export type Place = { id: number; name: string; type: Facility; address: string; city: string; country: string; phone: string; opds: number; doctors: number; needs: number };
 const PLACE = `select u.id, u.name, h.type, h.address, u.city, u.country, u.phone,
-    (select count(*) from opds o where o.hospital_id = u.id and o.active)::int opds,
+    (select count(*) from opds o where o.hospital_id = u.id and o.active and o.slot_minutes = 0)::int opds,
+    (select count(*) from opds o where o.hospital_id = u.id and o.active and o.slot_minutes > 0)::int doctors,
     (select count(*) from requests r where r.hospital_id = u.id and r.status = 'open' and r.kind <> 'organ' and r.needed_by >= $1)::int needs
   from hospitals h join users u on u.id = h.user_id where h.status = 'verified'`;
 

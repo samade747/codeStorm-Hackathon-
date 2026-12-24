@@ -8,7 +8,7 @@ import * as account from "@/lib/account";
 import { endSession, requireOwner, requireUser, startSession, type SessionUser } from "@/lib/auth";
 import { runDaily } from "@/lib/daily";
 import { getDb, isDemo, type DB } from "@/lib/db";
-import { alertLink, plural } from "@/lib/format";
+import { alertLink, plural, showDate } from "@/lib/format";
 import { deliverAlerts, mailOn } from "@/lib/mail";
 import { DEMO_ACCOUNTS, DEMO_PASSWORD, isDemoAccount } from "@/lib/seed";
 import { safeNext, withNext } from "@/lib/next";
@@ -318,11 +318,31 @@ export async function setPlaceAction(_: FormState, form: FormData) {
     await opd.setPlace(db, user.id, idOf(form), to);
   });
 }
+/** Someone else may have taken the place, so the page behind the error must show what is left. */
+function withFreshTimes(state: FormState): FormState {
+  revalidatePath("/", "layout");
+  return state;
+}
 export async function bookAction(_: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
   const state = await attempt(async () => { await opd.book(await getDb(), user, idOf(form), fieldsOf(form)); });
-  if (state.error) return state;
+  if (state.error) return withFreshTimes(state);
   redirect("/dashboard/appointments");
+}
+export async function moveBookingAction(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const state = await attempt(async () => opd.moveBooking(await getDb(), user.id, idOf(form), fieldsOf(form)));
+  if (state.error) return withFreshTimes(state);
+  redirect("/dashboard/appointments");
+}
+export async function bookForPatientAction(_: FormState, form: FormData) {
+  return as("hospital", async (db, user) => {
+    const b = await opd.bookForPatient(db, user.id, idOf(form), fieldsOf(form));
+    return `Booked for ${showDate(b.day)}${b.time ? ` at ${b.time}` : ""}. Token ${b.token}.`;
+  });
+}
+export async function cancelForPatientAction(_: FormState, form: FormData) {
+  return as("hospital", (db, user) => opd.cancelForPatient(db, user.id, idOf(form)));
 }
 export async function cancelBookingAction(_: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();

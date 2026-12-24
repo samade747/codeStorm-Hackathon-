@@ -79,8 +79,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ g
       </section>
 
       <section className="between">
-        <div><h2>Need to see a doctor?</h2><p className="muted">Find a verified hospital or clinic, book an OPD visit and get your token number.</p></div>
-        <Link href="/hospitals" className="btn btn-ghost">Find a hospital or clinic</Link>
+        <div><h2>Need to see a doctor?</h2><p className="muted">Book a time with a doctor at a verified hospital or clinic, or get a token for its OPD.</p></div>
+        <div className="row"><Link href="/doctors" className="btn">Find a doctor</Link><Link href="/hospitals" className="btn btn-ghost">Find a hospital or clinic</Link></div>
       </section>
 
       <section className="split">

@@ -35,12 +35,14 @@ export async function runDaily(db: DB, day = today()): Promise<boolean> {
       await q.query(`update donors set rest_told = last_donation where user_id = any($1::int[])`, [rested]);
     }
 
-    const places = await q.query<{ user_id: number; day: string; token: number; name: string; hospital: string }>(
+    const places = await q.query<{ user_id: number; day: string; token: number; due: string; doctor: string; name: string; hospital: string }>(
       `update appointments a set reminded = true from opds o, users h
        where o.id = a.opd_id and h.id = o.hospital_id and a.user_id is not null and a.status = 'booked' and not a.reminded and a.day = $1
-       returning a.user_id, a.day, a.token, o.name, h.name hospital`, [addDays(day, 1)]);
+       returning a.user_id, a.day, a.token, a.due, o.doctor, o.name, h.name hospital`, [addDays(day, 1)]);
     for (const p of places)
-      await notify(q, [p.user_id], null, "opd", `Reminder: ${p.name} OPD at ${p.hospital} on ${showDate(p.day)}, token ${p.token}. If you cannot come, please cancel your place.`);
+      await notify(q, [p.user_id], null, "opd", p.due
+        ? `Reminder: ${p.doctor} at ${p.hospital} on ${showDate(p.day)} at ${p.due}. If you cannot come, please move or cancel it.`
+        : `Reminder: ${p.name} OPD at ${p.hospital} on ${showDate(p.day)}, token ${p.token}. If you cannot come, please cancel your place.`);
     await q.query(`update appointments set status = 'seen' where status = 'called' and day < $1`, [addDays(todayAtLatest(), -1)]);
 
     const late = await q.query<BloodRequest>(

@@ -3,7 +3,7 @@ import { addDays, today, type Group } from "./blood";
 import type { DB } from "./db";
 import { hashPassword } from "./password";
 import type { Kind } from "./kinds";
-import { addWalkIn, saveOpd } from "./opd";
+import { addWalkIn, book, findDoctors, openTimes, saveOpd } from "./opd";
 import { acceptRequest, checkInDonor, createRequest, saveOrganCard, setStock, verifyRequest, type User } from "./service";
 
 export const DEMO_PASSWORD = "demo1234";
@@ -110,6 +110,12 @@ async function seed(db: DB) {
   await saveOpd(db, seaview.id, { name: "Children", doctor: "Dr Nadia Karim", days: week, starts: "00:00", ends: "23:59", capacity: 40, fee: 800 });
   await saveOpd(db, seaview.id, { name: "Heart", doctor: "Dr Imran Sheikh", days: ["1", "3", "5"], starts: "10:00", ends: "13:00", capacity: 20, fee: 1500 });
   await saveOpd(db, riverside.id, { name: "General medicine", days: ["1", "2", "3", "4", "5"], starts: "09:00", ends: "17:00", capacity: 60 });
+  await saveOpd(db, seaview.id, { name: "Skin", doctor: "Dr Hira Malik", about: "MBBS, FCPS. English and Urdu", bring: "Old prescriptions", slot_minutes: "15", days: week, starts: "09:00", ends: "13:00", fee: 2000 });
+  await saveOpd(db, seaview.id, { name: "Bones and joints", doctor: "Dr Omar Siddiqui", about: "MS Orthopaedics", bring: "X-rays and an ID", slot_minutes: "20", days: ["1", "2", "3", "4", "5"], starts: "16:00", ends: "19:00", fee: 2500 });
+  await saveOpd(db, riverside.id, { name: "Heart", doctor: "Dr Grace Bennett", about: "MRCP. English and French", slot_minutes: "30", days: ["1", "2", "4"], starts: "10:00", ends: "15:00" });
+  const [skin] = await findDoctors(db, { words: "Hira" });
+  const [free] = (await openTimes(db, [skin])).get(skin.id)!.slice(1);
+  await book(db, bilal, skin.id, { patient_name: bilal.name, phone: bilal.phone, day: free.day, time: free.times[4] });
   for (const patient_name of ["Sadia Aslam", "Yusuf Aslam", "Mehwish Tahir"]) await addWalkIn(db, seaview.id, 1, { patient_name });
 
   const levels: Record<Group, number> = { "O-": 2, "O+": 14, "A-": 3, "A+": 11, "B-": 1, "B+": 9, "AB-": 0, "AB+": 6 };

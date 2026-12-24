@@ -2,7 +2,7 @@
   "name": "qatra",
   "version": "0.1.0",
   "private": true,
-  "description": "Blood donor and donee matching for hospitals",
+  "description": "Donors, doctor bookings and OPD queues for hospitals and clinics",
   "engines": {
     "node": ">=20.9"
   },

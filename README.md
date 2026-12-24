@@ -1,6 +1,39 @@
 # Qatra
 
-Qatra connects donors with hospital patients. Families ask for help, the hospital confirms the case, and suitable donors nearby are alerted. It covers blood, platelets, plasma, money, medicine, equipment, breast milk and volunteer time, in any country. Organ cases are kept private between the family and the hospital.
+Qatra connects hospitals, clinics, donors and patients in one web app, in any country.
+
+- **Donations:** a family asks for help, the hospital confirms the case, and suitable donors nearby are alerted. It covers blood, platelets, plasma, money, medicine, equipment, breast milk and volunteer time.
+- **Visits:** patients book a time with a doctor, or get a token for a hospital's outpatient department (OPD).
+
+Organ cases stay private between the family and the hospital.
+
+| | |
+| --- | --- |
+| ![Home page with what patients need now](docs/screens/home.png) | ![A donor's dashboard](docs/screens/donor.png) |
+| ![Choosing a day and time with a doctor](docs/screens/book-a-doctor.png) | ![The hospital desk](docs/screens/hospital-desk.png) |
+| ![The queue that staff run](docs/screens/queue.png) | ![The waiting-room screen, with token numbers only](docs/screens/waiting-room.png) |
+
+The people and hospitals in these pictures are invented.
+
+## What each person can do
+
+| Who | What they can do |
+| --- | --- |
+| **Donor** | See only the patients they can safely help, say when they will come, show a code at the desk, get a certificate, see when they can give again, and carry an organ donor card |
+| **Patient or family** | Ask for help and follow it to the last donation. Find a doctor, book a time, move or cancel it, and add it to a calendar. Get an OPD token and watch the queue |
+| **Hospital, clinic or blood bank** | Confirm requests, receive donors by code, track blood stock and see stock at other hospitals. Add doctors and OPDs, run the queue, add walk-ins, book for callers, book follow-ups, and cancel a day. Give staff their own logins and download records |
+| **Admin** | Check each hospital's licence before it can act, suspend one, and see accounts and activity |
+
+Everyone has a login, a profile and a dashboard. Alerts appear on screen, and by email once mail is set up.
+
+### Two ways to book a visit
+
+| | Doctor | OPD |
+| --- | --- | --- |
+| The patient chooses | A day and a time | A day |
+| They get | That time, which nobody else can take | The next token |
+| The queue goes | In order of time | In order of token |
+| Best for | Specialists and private clinics | Busy departments |
 
 ## Run it on your computer
 
@@ -16,9 +49,10 @@ Open http://localhost:3000. The site starts empty and keeps its data in `.data/l
 1. Sign up as a hospital, then log in as the admin and approve it.
 2. Sign up as a donor and as a patient's family, in the same city.
 3. As the family, ask for help. As the hospital, confirm it. As the donor, accept it.
-4. As the hospital, add an OPD. As the family, find the hospital, book a day and get a token. Then call it from the OPD queue.
+4. As the hospital, open Doctors and OPD and add a doctor. As the family, open Find a doctor and book a time.
+5. As the hospital, add an OPD. As the family, find the hospital and get a token. Then call it from the queue.
 
-To see the site full of invented people instead, run `npm run demo`. It uses its own database and never touches real data.
+To see the site full of invented people instead, run `npm run demo`. The login page then has a button for each type of user. The demo uses its own database and never touches real data.
 
 ## How it is built
 
@@ -29,9 +63,10 @@ One Next.js app with a Postgres database.
 | `lib/blood.ts` | Every medical rule: compatibility, age, weight, rest periods, ranking |
 | `lib/kinds.ts` | The things people can give |
 | `lib/service.ts` | Every action that changes data, with its permission checks |
-| `lib/opd.ts` | OPD departments, booking and the token queue |
+| `lib/opd.ts` | Doctors, OPD departments, booking and the queue |
 | `lib/account.ts` | Email links, password reset, the first admin, account deletion |
 | `lib/mail.ts` | Sending email, including alerts |
+| `lib/daily.ts` | Reminders, and closing old requests |
 | `components/panels`, `lib/panel.ts` | The dashboard of each role, and its side menu |
 | `lib/queries.ts` | What each page reads, including which fields are public |
 | `lib/schema.ts` | Database tables, created on first start |
@@ -56,7 +91,7 @@ Import the repository into Vercel, or run `npm run build` and `npm start` on any
 
 Reminders and closing of old requests run once a day. Vercel calls `/api/daily` by itself (see `vercel.json`); on another server, call it from a daily timer. Without a timer they run the next time anyone uses the site.
 
-Tables are created on the first visit. Never set `DEMO_MODE` on a site for real people.
+Tables are created on the first visit, and a new version updates them by itself. Never set `DEMO_MODE` on a site for real people.
 
 ## Rules it follows
 
@@ -71,4 +106,5 @@ National rules differ. The hospital always makes the final medical decision.
 - Have a lawyer check the privacy notice and how health data is stored in each country you open in.
 - Agree the matching rules in `lib/blood.ts` with the first hospital's blood bank.
 - Turn on database backups with your provider, and test restoring one.
+- Qatra does not take payments. A doctor's fee is shown, and the patient pays at the hospital.
 - Alerts go by email and on screen. Text messages need a paid sending service.

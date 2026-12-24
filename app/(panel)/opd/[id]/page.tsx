@@ -1,22 +1,23 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { callNextAction, closeDayAction, reopenDayAction, setPlaceAction, walkInAction } from "@/app/actions";
+import { bookForPatientAction, callNextAction, cancelForPatientAction, closeDayAction, reopenDayAction, setPlaceAction, walkInAction } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
 import { AutoRefresh } from "@/components/AutoRefresh";
-import { Field } from "@/components/fields";
+import { Field, Select } from "@/components/fields";
 import { opdFacts, opdTitle } from "@/components/panels/opd";
+import { TimePicker } from "@/components/TimePicker";
 import { requireUser } from "@/lib/auth";
 import { addDays } from "@/lib/blood";
 import { getDb } from "@/lib/db";
-import { plural, showDate } from "@/lib/format";
-import { clock, isClosed, opdById, queueOf, type Appointment } from "@/lib/opd";
+import { DAYS, plural, showDate } from "@/lib/format";
+import { clock, isClosed, openDays, openTimes, opdById, queueOf, type Appointment, type OpdRow } from "@/lib/opd";
 
-export const metadata = { title: "OPD queue" };
+export const metadata = { title: "Queue" };
 
 const DONE = { seen: "Seen", missed: "Did not come" } as Record<string, string>;
 
 /** The screen a doctor's assistant keeps open. Other days can be looked at, but only today's queue moves. */
-export default async function Queue({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ day?: string }> }) {
+export default async function Queue({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ day?: string; from?: string }> }) {
   const user = await requireUser();
   const { id } = await params;
   const db = await getDb();
@@ -24,7 +25,7 @@ export default async function Queue({ params, searchParams }: { params: Promise<
   if (!o || o.hospital_id !== user.id) notFound();
 
   const now = clock(o.time_zone);
-  const asked = (await searchParams).day;
+  const { day: asked, from } = await searchParams;
   const day = typeof asked === "string" && /^\d{4}-\d{2}-\d{2}$/.test(asked) && !Number.isNaN(Date.parse(asked)) ? asked : now.day;
   const today = day === now.day;
   const queue = await queueOf(db, o.id, day);
@@ -37,7 +38,7 @@ export default async function Queue({ params, searchParams }: { params: Promise<
     <>
       {today && <AutoRefresh seconds={20} />}
       <div className="between">
-        <div><h1>{opdTitle(o)}</h1><p className="lead">{opdFacts(o)}</p></div>
+        <div><h1>{o.slot_minutes ? `${o.doctor}, ${o.name}` : opdTitle(o)}</h1><p className="lead">{opdFacts(o)}</p></div>
         <Link href={`/queue/${o.id}`} className="btn btn-ghost" target="_blank">Waiting-room screen</Link>
       </div>
       <nav className="row" aria-label="Day">
@@ -57,8 +58,8 @@ export default async function Queue({ params, searchParams }: { params: Promise<
           {current ? (
             <>
               <p className="token"><small>Token</small><b>{current.token}</b></p>
-              <p><strong>{current.patient_name}</strong>{current.phone && <>, <a href={`tel:${current.phone}`}>{current.phone}</a></>}</p>
-              <div className="row"><Mark a={current} to="missed">Did not come</Mark><Mark a={current} to="booked">Back to waiting</Mark><AskDonors a={current} /></div>
+              <p><strong>{current.patient_name}</strong>{current.minutes > 0 && ` at ${current.due}`}{current.phone && <>, <a href={`tel:${current.phone}`}>{current.phone}</a></>}</p>
+              <div className="row"><Mark a={current} to="missed">Did not come</Mark><Mark a={current} to="booked">Back to waiting</Mark><AskDonors a={current} /><FollowUp a={current} /></div>
             </>
           ) : <p>Nobody yet.</p>}
           <ActionForm action={callNextAction}>
@@ -70,16 +71,20 @@ export default async function Queue({ params, searchParams }: { params: Promise<
       )}
 
       <section>
-        <h2>{plural(waiting.length, "patient")} waiting</h2>
+        <h2>{plural(waiting.length, "patient")} {today ? "waiting" : "booked"}</h2>
         {waiting.length ? (
           <ul className="rows">{waiting.map((a) => (
             <li key={a.id}>
               <b className="token-small">{a.token}</b>
-              <span className="grow"><strong>{a.patient_name}</strong><small>{a.phone ? <a href={`tel:${a.phone}`}>{a.phone}</a> : "No phone"}{!a.user_id && ". Walk-in"}</small></span>
-              {today && <Mark a={a} to="missed">Did not come</Mark>}
+              <span className="grow"><strong>{a.minutes > 0 && `${a.due} `}{a.patient_name}</strong><small>{a.phone ? <a href={`tel:${a.phone}`}>{a.phone}</a> : "No phone"}{!a.user_id && ". No Qatra account"}</small></span>
+              {today ? <Mark a={a} to="missed">Did not come</Mark> : day > now.day && (
+                <ActionForm action={cancelForPatientAction} confirm={`Cancel the booking for ${a.patient_name}?${a.user_id ? " They are told." : " They have no account, so please call them."}`}>
+                  <input type="hidden" name="id" value={a.id} /><button className="link danger">Cancel booking</button>
+                </ActionForm>
+              )}
             </li>
           ))}</ul>
-        ) : <p className="empty">Nobody is waiting.</p>}
+        ) : <p className="empty">{today ? "Nobody is waiting." : "Nobody is booked."}</p>}
       </section>
 
       {today && !closed && (
@@ -94,6 +99,8 @@ export default async function Queue({ params, searchParams }: { params: Promise<
         </section>
       )}
 
+      <BookFor o={o} from={from} bookings={queue.length} />
+
       {done.length > 0 && (
         <section>
           <h2>Done</h2>
@@ -101,18 +108,47 @@ export default async function Queue({ params, searchParams }: { params: Promise<
             <li key={a.id}>
               <b className="token-small">{a.token}</b>
               <span className="grow"><strong>{a.patient_name}</strong><small>{DONE[a.status]}</small></span>
-              {today && a.status === "missed" ? <Mark a={a} to="booked">Came late, add back</Mark> : a.status === "seen" && <AskDonors a={a} />}
+              {today && a.status === "missed" ? <Mark a={a} to="booked">Came late, add back</Mark> : a.status === "seen" && <><AskDonors a={a} /><FollowUp a={a} /></>}
             </li>
           ))}</ul>
         </section>
       )}
 
       {!closed && day >= now.day && (
-        <ActionForm action={closeDayAction} confirm={`Cancel the OPD on ${showDate(day)}? Everyone who booked is told.`}>
+        <ActionForm action={closeDayAction} confirm={`Cancel ${showDate(day)}? Everyone who booked is told.`}>
           <Hidden id={o.id} day={day} /><button className="link danger">Cancel {today ? "today" : "this day"}</button>
         </ActionForm>
       )}
     </>
+  );
+}
+
+/** For someone on the phone, or a patient the doctor wants to see again. */
+async function BookFor({ o, from, bookings }: { o: OpdRow; from?: string; bookings: number }) {
+  const db = await getDb();
+  const [again] = typeof from === "string" && /^\d{1,9}$/.test(from) ? await db.query<{ id: number; patient_name: string; user_id: number | null }>(
+    `select a.id, a.patient_name, a.user_id from appointments a join opds x on x.id = a.opd_id where a.id = $1 and x.hospital_id = $2`, [Number(from), o.hospital_id]) : [];
+  const times = o.slot_minutes ? (await openTimes(db, [o])).get(o.id)! : [];
+  const days = o.slot_minutes ? [] : await openDays(db, o, o.time_zone);
+  if (!times.length && !days.length) return null;
+  return (
+    <section className="panel" id="book">
+      <h2>{again ? `Book a follow-up for ${again.patient_name}` : "Book for a patient"}</h2>
+      <p className="muted">{again ? (again.user_id ? "They get an alert with the new booking." : "They have no account, so tell them the day and token.") : "For someone who calls or asks at the desk."}</p>
+      <ActionForm action={bookForPatientAction} className="stack">
+        <input type="hidden" name="id" value={o.id} />
+        {again && <input type="hidden" name="from" value={again.id} />}
+        {o.slot_minutes ? <TimePicker days={times} />
+          : <Select label="Day" name="day" options={days.map(({ day, left }): [string, string] => [day, `${DAYS[new Date(`${day}T00:00:00Z`).getUTCDay()]}, ${showDate(day)} (${left} left)`])} />}
+        {!again && (
+          <div className="grid2" key={bookings}>
+            <Field label="Patient name" name="patient_name" maxLength={120} autoComplete="off" />
+            <Field label="Phone" name="phone" type="tel" required={false} autoComplete="off" hint="Optional" />
+          </div>
+        )}
+        <button className="btn btn-ghost">{again ? "Book the follow-up" : "Book"}</button>
+      </ActionForm>
+    </section>
   );
 }
 
@@ -127,3 +163,5 @@ const Mark = ({ a, to, children }: { a: Appointment; to: string; children: strin
 
 /** The link from outpatients to donors: the doctor finds a need, and the hospital asks at once. */
 const AskDonors = ({ a }: { a: Appointment }) => <Link href={`/requests/new?appointment=${a.id}`}>Ask donors for this patient</Link>;
+
+const FollowUp = ({ a }: { a: Appointment }) => <Link href={`/opd/${a.opd_id}?from=${a.id}#book`}>Book a follow-up</Link>;

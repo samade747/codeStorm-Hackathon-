@@ -172,6 +172,14 @@ create table if not exists appointments (
   unique (opd_id, day, token)
 );
 create index if not exists appointments_user on appointments (user_id, day);
+-- With a slot length, patients choose a time with one doctor. With 0, they take the next token of the day.
+alter table opds add column if not exists slot_minutes int not null default 0 check (slot_minutes >= 0);
+alter table opds add column if not exists about text not null default ''; -- qualifications and languages
+alter table opds add column if not exists bring text not null default ''; -- told to everyone who books
+-- When the patient is expected (HH:MM at the hospital), and for how long if the time was chosen. The queue is called in this order.
+alter table appointments add column if not exists due text not null default '';
+alter table appointments add column if not exists minutes int not null default 0;
+create unique index if not exists appointments_time on appointments (opd_id, day, due) where minutes > 0 and status <> 'cancelled';
 
 -- One row for each day on which the daily jobs ran.
 create table if not exists daily_runs (

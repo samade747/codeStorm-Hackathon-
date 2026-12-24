@@ -9,7 +9,7 @@ import { Field, Select } from "./fields";
 
 const ROLES = [
   { id: "donor", title: "I want to give", text: "Blood, money, medicine, equipment, milk or time." },
-  { id: "requester", title: "A patient needs help", text: "Ask donors for help, or book an OPD visit." },
+  { id: "requester", title: "A patient needs help", text: "Ask donors for help, or book a doctor." },
   { id: "hospital", title: "I run a hospital or clinic", text: "Find donors, run your OPD queue and track blood stock." },
 ] as const;
 

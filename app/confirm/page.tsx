@@ -13,7 +13,7 @@ export default async function Confirm({ searchParams }: { searchParams: Promise<
     <div className="narrow">
       <h1>Your email is confirmed</h1>
       <p>Thank you. You can carry on.</p>
-      <p><Link href={next ?? "/dashboard"} className="btn">{!next ? "Go to your dashboard" : next.startsWith("/requests") ? "Back to the request" : "Back to the hospital"}</Link></p>
+      <p><Link href={next ?? "/dashboard"} className="btn">{!next ? "Go to your dashboard" : next.startsWith("/requests") ? "Back to the request" : next.startsWith("/doctors") ? "Back to the doctor" : "Back to the hospital"}</Link></p>
     </div>
   );
   return (

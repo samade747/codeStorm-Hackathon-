@@ -17,7 +17,7 @@ export default async function Hospitals({ searchParams }: { searchParams: Promis
   return (
     <section>
       <h1>Hospitals and clinics</h1>
-      <p className="lead">Every place here has had its licence checked. Book an OPD visit, or see what its patients need.</p>
+      <p className="lead">Every place here has had its licence checked. Book a visit, or see what its patients need. You can also <Link href="/doctors">search by doctor</Link>.</p>
       <form method="get" className="country">
         <label className="field"><span>Name, city or department</span><input name="q" defaultValue={words} maxLength={80} /></label>
         <label className="field"><span>Country</span>
@@ -32,6 +32,7 @@ export default async function Hospitals({ searchParams }: { searchParams: Promis
         <ul className="rows">{places.map((p) => (
           <li key={p.id}>
             <Link className="grow" href={`/hospitals/${p.id}`}><strong>{p.name}</strong><small>{FACILITY[p.type]}. {p.address}, {p.city}, {countryName(p.country)}</small></Link>
+            {p.doctors > 0 && <span>{plural(p.doctors, "doctor")}</span>}
             {p.opds > 0 && <span>{plural(p.opds, "OPD")}</span>}
             {p.needs > 0 && <span className="tag">{plural(p.needs, "open request")}</span>}
           </li>

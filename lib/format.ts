@@ -1,6 +1,8 @@
 import { todayAtLatest, type Urgency } from "./blood";
 import type { Role } from "./service";
 
+export const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
 export const showDate = (date: string) =>
   new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
     .format(new Date(`${date}T00:00:00Z`));

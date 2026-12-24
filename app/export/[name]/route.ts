@@ -22,10 +22,10 @@ const HOSPITAL: Record<string, File> = {
        where r.hospital_id = $1 and p.status = 'donated' order by p.closed_at desc`, [id])),
   },
   appointments: {
-    columns: [["day", "Day"], ["department", "Department"], ["doctor", "Doctor"], ["token", "Token"], ["patient_name", "Patient"], ["phone", "Phone"], ["status", "Status"]],
+    columns: [["day", "Day"], ["department", "Department or speciality"], ["doctor", "Doctor"], ["due", "Time"], ["token", "Token"], ["patient_name", "Patient"], ["phone", "Phone"], ["status", "Status"]],
     rows: async (id) => (await getDb()).query(
-      `select a.day, o.name department, o.doctor, a.token, a.patient_name, a.phone, a.status
-       from appointments a join opds o on o.id = a.opd_id where o.hospital_id = $1 order by a.day desc, o.name, a.token`, [id]),
+      `select a.day, o.name department, o.doctor, a.due, a.token, a.patient_name, a.phone, a.status
+       from appointments a join opds o on o.id = a.opd_id where o.hospital_id = $1 order by a.day desc, o.name, a.due, a.token`, [id]),
   },
   requests: {
     columns: [["id", "Request"], ["day", "Asked on (UTC)"], ["patient_name", "Patient"], ["kind", "Type"], ["blood_group", "Blood group"], ["item", "Item"], ["units", "Needed"], ["units_filled", "Secured"], ["currency", "Currency"], ["urgency", "Urgency"], ["needed_by", "Needed by"], ["status", "Status"]],
