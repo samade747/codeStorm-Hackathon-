@@ -3,7 +3,6 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   serverExternalPackages: ["@electric-sql/pglite", "pg", "nodemailer"],
   poweredByHeader: false,
-  agentRules: false,
   headers: async () => [{
     source: "/:path*",
     headers: [
