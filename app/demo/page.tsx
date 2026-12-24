@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
 import { isDemo } from "@/lib/db";
-import { TOUR } from "@/lib/tour";
+import { STORY_STEPS, TOUR } from "@/lib/tour";
 import { demoLoginAction } from "../actions";
 
 export const metadata = { title: "See every feature" };
@@ -12,7 +12,18 @@ export default function Demo() {
   return (
     <div className="tour">
       <h1>See every feature</h1>
-      <p>Press anything below to open it. You are logged in as that person at once. All people and hospitals here are invented.</p>
+      <p>Press anything to open it. You are logged in as that person at once. All people and hospitals here are invented.</p>
+      <section className="panel">
+        <h2>Start here: follow one patient</h2>
+        <p>Five steps, about three minutes. Come back to this page after each one, through the yellow bar.</p>
+        <ol className="story">{STORY_STEPS.map(([as, path, name, what]) => (
+          <li key={name}><ActionForm action={demoLoginAction} className="demo">
+            <input type="hidden" name="email" value={as} />
+            <button name="to" value={path}><strong>{name}</strong><span>{what}</span></button>
+          </ActionForm></li>
+        ))}</ol>
+      </section>
+      <h2>Or open any feature</h2>
       {TOUR.map(({ title, as, steps }) => (
         <section key={title} className="panel">
           <h2>{title}</h2>

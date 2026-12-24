@@ -95,7 +95,7 @@ export const receivedBy = (db: DB, userId: number, hospitalId?: number): Promise
   db.query(`select r.id, r.kind, r.item, r.currency, r.blood_group, r.patient_name, r.units, r.units_filled, r.status, h.name hospital,
        (select max(p.closed_at) from pledges p where p.request_id = r.id and p.status = 'donated') last
      from requests r join users h on h.id = r.hospital_id
-     where r.requester_id = $1 and r.units_filled > 0 and ($2::int is null or r.hospital_id = $2) order by r.id desc limit 100`, [userId, hospitalId ?? null]);
+     where r.requester_id = $1 and r.units_filled > 0 and ($2::int is null or r.hospital_id = $2) order by last desc nulls last, r.id desc limit 100`, [userId, hospitalId ?? null]);
 
 /** A donor or family as a verified hospital may see them: any donor, but only the families that asked this hospital. */
 export async function personFor(db: DB, hospitalId: number, id: number): Promise<Person | undefined> {

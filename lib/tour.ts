@@ -1,3 +1,12 @@
+/** Demo only: one patient's story, in the order it happens. */
+export const STORY_STEPS: [as: string, path: string, name: string, what: string][] = [
+  ["patient@qatra.example", "/dashboard/requests", "Bilal asks for blood", "His sister Khadija needs one unit of O+. The request waits for the hospital."],
+  ["hospital@qatra.example", "/dashboard/requests", "The hospital confirms it", "Open Khadija Bibi, then press Confirm. Matching donors are alerted at once."],
+  ["donor@qatra.example", "/dashboard/help", "Ayesha accepts", "Open the O+ blood request at Seaview for one unit, and accept it. Note her six-letter code."],
+  ["hospital@qatra.example", "/dashboard", "The desk receives her", "Type the code, press Find donor, then Record donation."],
+  ["patient@qatra.example", "/profile", "Bilal sees it arrived", "It is on his profile. Ayesha's profile now shows it too, with a certificate."],
+];
+
 /** Demo only: every feature, and the page where it can be tried. `as` is the demo account that opens it. */
 export const TOUR: { title: string; as?: string; steps: [path: string, name: string, what: string][] }[] = [
   {

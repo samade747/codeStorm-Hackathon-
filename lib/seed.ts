@@ -65,10 +65,34 @@ export async function prepareDemo(db: DB) {
   await refreshVisits(db).catch((e: Error) => console.error("Demo queue not refreshed:", e.message));
 }
 
+/** Puts the story on the demo page back to its start, an hour after someone played it. */
+export async function resetStory(db: DB) {
+  const [bilal] = await db.query<User>(`select * from users where email = 'patient@qatra.example'`);
+  const [seaview] = await db.query<User>(`select * from users where email = 'hospital@qatra.example'`);
+  const [ayesha] = await db.query<User>(`select * from users where email = 'donor@qatra.example'`);
+  if (!bilal || !seaview || !ayesha) return;
+  await db.tx(async (q) => {
+    // One at a time, or two visitors would each add a request.
+    await q.query(`select pg_advisory_xact_lock(727003)`);
+    await q.query(`update pledges set status = 'withdrawn', closed_at = now() where donor_id = $1 and status = 'pledged' and created_at < now() - interval '1 hour'`, [ayesha.id]);
+    // Otherwise she would have to rest for months before the next visitor can play.
+    await q.query(`update pledges set closed_at = closed_at - interval '150 days' where donor_id = $1 and status = 'donated' and kind = 'blood'
+      and closed_at between now() - interval '149 days' and now() - interval '1 hour'`, [ayesha.id]);
+    await q.query(`update donors set available = true, last_donation = (select max((closed_at at time zone 'UTC')::date) from pledges
+      where donor_id = $1 and status = 'donated' and kind = 'blood') where user_id = $1`, [ayesha.id]);
+    const open = await q.query(`select 1 from requests where requester_id = $1 and patient_name = $2 and status in ('pending', 'open') and kind = 'blood' and units_filled = 0`, [bilal.id, STORY.patient]);
+    if (open.length) return;
+    // A family can send ten requests a day, and here many visitors share one family.
+    await q.query(`update requests set created_at = created_at - interval '1 day' where requester_id = $1`, [bilal.id]);
+    await stories({ query: q.query, tx: (fn) => fn(q), close: async () => {} }).ask(bilal, seaview, STORY);
+  });
+}
+
 /** Gives the demo hospital patients in today's queue, and the demo patient a visit to come. */
 async function refreshVisits(db: DB) {
   // A visitor playing the admin may have suspended it.
   await db.query(`update hospitals set status = 'verified' where user_id = (select id from users where email = 'hospital@qatra.example')`);
+  await db.query(`update hospitals set status = 'pending' where user_id = (select id from users where name = 'New Town Clinic' and email like $1)`, [`%${DEMO_DOMAIN}`]);
   const [children] = await db.query<{ id: number; hospital_id: number; time_zone: string }>(
     `select o.id, o.hospital_id, h.time_zone from opds o join hospitals h on h.user_id = o.hospital_id where o.doctor = 'Dr Nadia Karim' and o.active`);
   if (children && (await db.query<{ n: number }>(
@@ -115,6 +139,9 @@ function stories(db: DB) {
   };
   return { ask, accept, receive, done };
 }
+
+/** The request that the demo page follows from start to finish. Ayesha can answer it. */
+const STORY: Ask = { patient: "Khadija Bibi", group: "O+", n: 1, urgency: "urgent", days: 3, note: "Planned caesarean on the third floor." };
 
 async function seed(db: DB) {
   const { ask, accept, receive, done } = stories(db);
@@ -201,11 +228,11 @@ async function seed(db: DB) {
   await ask(riverside, riverside, { patient: "Newborn unit", kind: "milk", n: 2000, urgency: "urgent", days: 4 });
   await ask(riverside, riverside, { patient: "Mobility fund", kind: "funds", what: "Two electric hospital beds", n: 3200, urgency: "planned", days: 30 });
   await ask(acacia, acacia, { patient: "Outpatients", kind: "volunteer", what: "Swahili sign language interpreting", n: 12, urgency: "planned", days: 10 });
-  await ask(bilal, seaview, { patient: "Khadija Bibi", group: "O+", n: 2, urgency: "urgent", days: 3, note: "Planned caesarean on the third floor." });
+  await ask(bilal, seaview, STORY);
   await ask(bilal, seaview, { patient: "Rashid Ahmed", kind: "organ", what: "Kidney", group: "B+", n: 1, urgency: "urgent", days: 0 });
 }
 
-/** What donors have available. Added on its own, so that a demo made before this existed gets it too. */
+/** What donors have available, and more people with a history. Added on its own, so that a demo made before this existed gets it too. */
 async function seedOffers(db: DB) {
   if ((await db.query(`select 1 from offers limit 1`)).length) return;
   const { ask, done } = stories(db);
@@ -226,6 +253,31 @@ async function seedOffers(db: DB) {
   const [seaview, bilal, farhan] = [await named("Seaview Teaching Hospital"), await named("Bilal Ahmed"), await named("Farhan Malik")];
   const mri = (await offersOf(db, farhan.id)).find((o) => o.item === "MRI scan")!;
   await done(bilal, seaview, farhan, 30, { patient: "Khadija Bibi", kind: "tests", what: "MRI scan of the knee", n: 1, urgency: "planned", days: 6 }, mri.id);
+  const [riverside, acacia] = [await named("Riverside Memorial Hospital"), await named("Acacia Care Hospital")];
+  // Families in other countries, with their own history.
+  const family = async (name: string, email: string, like: User) => (await db.query<User>(
+    `insert into users (role, name, email, phone, country, city, password_hash, email_confirmed_at) values ('requester', $1, $2, $3, $4, $5, $6, now()) returning *`,
+    [name, email + DEMO_DOMAIN, like.phone, like.country, like.city, await hashPassword(DEMO_PASSWORD)]))[0];
+  const emma = await family("Emma Clarke", "emma", riverside);
+  const peter = await family("Peter Mwangi", "peter", acacia);
+  await done(bilal, seaview, await named("Hamza Siddiqui"), 75, { patient: "Rashid Ahmed", kind: "platelets", group: "O+", n: 1, urgency: "critical", days: 1 });
+  await done(bilal, seaview, await named("Ayesha Khan"), 45, { patient: "Rashid Ahmed", kind: "medicine", what: "Paracetamol drip, 1 g", n: 10, urgency: "urgent", days: 3 });
+  await done(bilal, seaview, farhan, 60, { patient: "Khadija Bibi", kind: "beds", what: "General ward bed, one week", n: 1, urgency: "urgent", days: 3 });
+  await done(bilal, seaview, farhan, 90, { patient: "Rashid Ahmed", kind: "funds", what: "Heart surgery", n: 120000, urgency: "critical", days: 5 });
+  await done(emma, riverside, await named("Grace Turner"), 20, { patient: "Oliver Clarke", kind: "blood", group: "A+", n: 1, urgency: "urgent", days: 2 });
+  await done(emma, riverside, await named("Tom Fletcher"), 8, { patient: "Oliver Clarke", kind: "equipment", what: "Folding wheelchair", n: 1, urgency: "planned", days: 9 });
+  await done(peter, acacia, await named("David Otieno"), 33, { patient: "Faith Mwangi", kind: "blood", group: "O-", n: 1, urgency: "critical", days: 1 });
+  await done(peter, acacia, await named("Wanjiru Kamau"), 15, { patient: "Faith Mwangi", kind: "volunteer", what: "Driving to physiotherapy", n: 6, urgency: "planned", days: 10 });
+  await ask(emma, riverside, { patient: "Oliver Clarke", kind: "tests", what: "Follow-up MRI scan", n: 1, urgency: "planned", days: 14 });
+  await ask(peter, acacia, { patient: "Faith Mwangi", kind: "beds", what: "Maternity bed, three nights", n: 1, urgency: "urgent", days: 6 });
+
+  for (const [g, units] of Object.entries({ "O+": 18, "O-": 6, "A+": 12, "B+": 7 })) await setStock(db, acacia.id, g, units);
+  for (const [g, units] of Object.entries({ "O-": 4, "A+": 15, "B+": 8, "AB+": 3 })) await setStock(db, riverside.id, g, units);
+  const all = ["0", "1", "2", "3", "4", "5", "6"];
+  await saveOpd(db, acacia.id, { name: "Women's health", doctor: "Dr Achieng Oduya", about: "MMed. English and Swahili", bring: "Your clinic book", slot_minutes: "20", days: all, starts: "08:30", ends: "12:30", fee: 1500 });
+  await saveOpd(db, acacia.id, { name: "General clinic", days: all, starts: "08:00", ends: "16:00", capacity: 80, fee: 300 });
+  await saveOpd(db, riverside.id, { name: "Eyes", doctor: "Dr Samuel Reed", about: "FRCOphth", bring: "Your glasses", slot_minutes: "15", days: ["1", "3", "5"], starts: "13:00", ends: "17:00" });
+
   await ask(seaview, seaview, { patient: "General ward", kind: "beds", what: "General ward beds for poor families, one week", n: 30, urgency: "planned", days: 12 });
   await ask(seaview, seaview, { patient: "Neurology", kind: "tests", what: "MRI scan of the brain", n: 2, urgency: "urgent", days: 4 });
 }

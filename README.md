@@ -2,6 +2,8 @@
 
 Qatra connects hospitals, clinics, donors and patients in one web app, in any country. Families find donors through a hospital that vouches for the case, and patients book doctors and get queue tokens.
 
+**Try the demo:** https://qatra-demo.vercel.app/demo follows one patient in five steps, then opens every feature. All of its people are invented.
+
 **Live site:** https://qatra-orcin.vercel.app
 
 **Contents:** [The problem](#the-problem) · [Pictures](#pictures) · [Features](#features) · [How it works](#how-it-works) · [Run it](#run-it-on-your-computer) · [Built with](#built-with) · [Put it online](#put-it-online) · [Security and privacy](#security-and-privacy) · [Status and limits](#status-and-limits)
@@ -58,6 +60,7 @@ Everyone has a login, a profile and a dashboard. Alerts appear on screen, and by
 - Run each queue: call the next patient, add walk-ins, book for callers, book follow-ups, cancel a booking or a day
 - Show token numbers, never names, on a waiting-room screen
 - Ask donors for a patient straight from the queue
+- Protect a login with a second step: a code from an authenticator app
 - Give each worker their own login, see who did what, and download records
 
 **Admins**
@@ -127,6 +130,7 @@ Where things are:
 | `lib/opd.ts` | Doctors, OPD departments, booking and the queue |
 | `lib/offers.ts` | What donors have available, and the history on each profile |
 | `lib/account.ts` | Email links, password reset, the first admin, account deletion |
+| `lib/second-step.ts`, `lib/totp.ts` | The second login step |
 | `lib/mail.ts` | Sending email, including alerts |
 | `lib/daily.ts` | Reminders, and closing old requests |
 | `components/panels`, `lib/panel.ts` | The dashboard of each role, and its side menu |
@@ -173,7 +177,7 @@ National rules differ. The hospital always makes the final medical decision.
 - What a patient received is seen only by the family and by the hospital that treated them.
 - Emails never name a patient, a doctor or a department.
 - Each hospital sees only its own patients and donors, and loses sight of them at once if it is suspended.
-- Guesses at passwords and organ card codes are limited. Sessions and email links are stored only as hashes.
+- Guesses at passwords and organ card codes are limited. Sessions, email links and backup codes are stored only as hashes.
 - Two people can never take the same appointment or the last donor place.
 - Donors and families can delete their account, which removes their personal details.
 
@@ -184,7 +188,7 @@ The app is built and tested. It is ready for a pilot with one hospital once the 
 - Matching is by city, not by distance.
 - The interface is in English.
 - An admin checks licences by hand, and there is one admin account.
-- Admin and hospital accounts have no second login step yet.
+- The second login step for hospitals, staff and admins is optional, but the dashboard asks for it until it is on.
 - Qatra keeps no medical records, prescriptions or bills.
 
 ## Before real patients use it

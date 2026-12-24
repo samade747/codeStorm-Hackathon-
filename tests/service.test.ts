@@ -3,7 +3,7 @@ import { after, before, beforeEach, test } from "node:test";
 import { addDays, today } from "../lib/blood";
 import { openLocal, type DB } from "../lib/db";
 import * as account from "../lib/account";
-import { prepareDemo } from "../lib/seed";
+import { prepareDemo, resetStory } from "../lib/seed";
 import * as offers from "../lib/offers";
 import * as second from "../lib/second-step";
 import { codeAt, matchCode, stepAt } from "../lib/totp";
@@ -269,6 +269,17 @@ test("the demo fills an empty database once and keeps its dates current", async 
   await prepareDemo(db);
   const next = await db.query(`select 1 from appointments where status = 'booked' and day >= $1`, [today()]);
   assert.equal(next.length, 4);
+  assert.ok((await db.query(`select 1 from offers`)).length >= 10);
+  // The story can be played again and again.
+  const [ayesha] = await db.query<{ id: number }>(`select id from users where email = 'donor@qatra.example'`);
+  for (let i = 0; i < 12; i++) {
+    await resetStory(db);
+    const [r] = await db.query<s.BloodRequest>(`select * from requests where patient_name = 'Khadija Bibi' and status = 'pending' and kind = 'blood'`);
+    await s.verifyRequest(db, r.hospital_id, r.id);
+    await s.acceptRequest(db, ayesha.id, r.id, OK);
+    await s.checkInDonor(db, r.hospital_id, (await pledge(ayesha.id)).code, "donated");
+    await db.query(`update pledges set closed_at = closed_at - interval '2 hours' where request_id = $1`, [r.id]);
+  }
 });
 
 test("a suspended hospital takes no donors until it is restored", async () => {

@@ -42,7 +42,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
             )}
           </nav>
         </header>
-        {isDemo() && <p className="notice no-print">Demo with invented people. Do not enter real details. <Link href="/demo">See every feature</Link></p>}
+        {isDemo() && <p className="notice no-print">Demo with invented people. Do not enter real details. <Link href="/demo">Open the demo guide</Link></p>}
         {user && !user.staff && !user.confirmed && mailOn() && (
           <p className="notice">We sent a link to {user.email}. Open it before you ask, book or donate. <Link href="/profile">No email?</Link></p>
         )}

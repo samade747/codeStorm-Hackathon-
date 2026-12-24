@@ -10,7 +10,7 @@ import { runDaily } from "@/lib/daily";
 import { getDb, isDemo, type DB } from "@/lib/db";
 import { alertLink, plural, showDate } from "@/lib/format";
 import { deliverAlerts, mailOn } from "@/lib/mail";
-import { DEMO_ACCOUNTS, DEMO_PASSWORD, isDemoAccount } from "@/lib/seed";
+import { DEMO_ACCOUNTS, DEMO_PASSWORD, isDemoAccount, resetStory } from "@/lib/seed";
 import { TOUR } from "@/lib/tour";
 import { safeNext, withNext } from "@/lib/next";
 import * as opd from "@/lib/opd";
@@ -129,7 +129,9 @@ export async function demoLoginAction(_: FormState, form: FormData): Promise<For
   const state = await attempt(async () => {
     const account = DEMO_ACCOUNTS.find((a) => a.email === form.get("email"));
     if (!isDemo() || !account) throw new service.UserError("Demo login is off.");
-    await startSession(await service.login(await getDb(), account.email, DEMO_PASSWORD));
+    const db = await getDb();
+    await resetStory(db).catch((e: Error) => console.error("Demo story not reset:", e.message));
+    await startSession(await service.login(db, account.email, DEMO_PASSWORD));
   });
   if (state.error) return state;
   const to = form.get("to");
