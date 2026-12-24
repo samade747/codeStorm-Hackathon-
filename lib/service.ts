@@ -395,20 +395,22 @@ async function matchingDonors(q: Q, r: BloodRequest, most: number | null = null)
   return rankDonors(donors, r.blood_group!, r.kind).map((blood) => ({ user_id: blood.user_id, blood }));
 }
 
-async function call(q: Q, r: BloodRequest, donors: { user_id: number }[]) {
+/** Keeps one press from emailing a whole city. The hospital can alert the next ones. */
+export const CALL_AT_ONCE = 200;
+
+/** Alerts the first of these donors, who come best match first. */
+async function call(q: Q, r: BloodRequest, suitable: { user_id: number }[]) {
+  const donors = suitable.slice(0, CALL_AT_ONCE);
   const [h] = await q.query<{ name: string }>(`select name from users where id = $1`, [r.hospital_id]);
   await notify(q, donors.map((d) => d.user_id), r.id, "call",
     `${r.urgency === "critical" ? "Critical: " : ""}${summary(r)} needed at ${h.name}. You can help.`);
   return donors.length;
 }
 
-/** Keeps one press from emailing a whole city. The hospital can alert more. */
-export const CALL_AT_ONCE = 200;
-
 /** The first alert: the best blood matches, or people nearby who offer this kind of help. */
 async function callFirst(q: Q, r: BloodRequest) {
   const matches = await matchingDonors(q, r);
-  if (!isBloodKind(r.kind)) return call(q, r, matches.slice(0, CALL_AT_ONCE));
+  if (!isBloodKind(r.kind)) return call(q, r, matches);
   return call(q, r, firstCall(matches.map((m) => m.blood!), r.blood_group!, r.urgency, r.units));
 }
 
@@ -510,7 +512,7 @@ export async function alertMore(db: DB, hospitalId: number, id: number): Promise
     if (!isLive(r)) throw new UserError("This request is no longer open.");
     const donors = await matchingDonors(q, r);
     if (!donors.length) throw new UserError("Every suitable donor in your city has already been alerted.");
-    return call(q, r, donors.slice(0, CALL_AT_ONCE));
+    return call(q, r, donors);
   });
 }
 

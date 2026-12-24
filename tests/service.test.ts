@@ -609,4 +609,8 @@ test("one press alerts at most 200 people, and the next press reaches the others
   assert.equal(await s.alertMore(db, hospital.id, id), 50);
   assert.equal(await called(), 250);
   await fails(s.alertMore(db, hospital.id, id), /already been alerted/);
+
+  await db.query(`update donors set gives = '{blood}', blood_group = 'A+', gender = 'male', dob = '1990-01-01', weight_kg = 70 where user_id = any($1::int[])`, [people.map((p) => p.id)]);
+  const critical = await s.createRequest(db, hospital, { patient_name: "P", kind: "blood", blood_group: "A+", units: 2, urgency: "critical", needed_by: addDays(today(), 1) });
+  assert.equal((await db.query(`select 1 from notifications where request_id = $1 and kind = 'call'`, [critical])).length, 200);
 });
