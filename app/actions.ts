@@ -62,7 +62,7 @@ export async function loginAction(_: FormState, form: FormData): Promise<FormSta
 export async function demoLoginAction(_: FormState, form: FormData): Promise<FormState> {
   const state = await attempt(async () => {
     const account = DEMO_ACCOUNTS.find((a) => a.email === form.get("email"));
-    if (!isDemo() || !account) throw new service.UserError("Demo sign-in is off.");
+    if (!isDemo() || !account) throw new service.UserError("Demo login is off.");
     await startSession(await service.login(await getDb(), account.email, DEMO_PASSWORD));
   });
   if (state.error) return state;
@@ -72,6 +72,24 @@ export async function demoLoginAction(_: FormState, form: FormData): Promise<For
 export async function logoutAction() {
   await endSession();
   redirect("/");
+}
+
+// ---------- Profile ----------
+
+export async function profileAction(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  return attempt(async () => {
+    await service.updateProfile(await getDb(), user, fieldsOf(form));
+    return "Profile saved.";
+  });
+}
+export async function changeLoginAction(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  return attempt(async () => {
+    await service.changeLogin(await getDb(), user, fieldsOf(form));
+    await startSession(user.id);
+    return "Login details saved. Your other devices were logged out.";
+  });
 }
 
 // ---------- Donors ----------
@@ -87,13 +105,6 @@ export async function availabilityAction(_: FormState, form: FormData) {
     await service.setAvailable(db, user.id, form.get("available") === "1");
   });
 }
-export async function donorDetailsAction(_: FormState, form: FormData) {
-  return as("donor", async (db, user) => {
-    await service.updateDonor(db, user.id, fieldsOf(form));
-    return "Details saved.";
-  });
-}
-
 export async function organCardAction(_: FormState, form: FormData) {
   return as("donor", async (db, user) => {
     if (form.get("remove")) {

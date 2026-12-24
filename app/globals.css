@@ -166,6 +166,8 @@ a.label:hover { box-shadow: 0 0 0 3px var(--ink); }
 .ticket fieldset { justify-items: center; }
 .code { font-size: clamp(2.4rem, 11vw, 4rem); font-weight: 800; font-stretch: 112%; letter-spacing: .12em; margin-right: -.12em; line-height: 1.2; }
 .code-input { text-transform: uppercase; letter-spacing: .15em; font-weight: 700; }
+.person { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; align-items: center; }
+.person > div { display: grid; gap: .3rem; }
 .donor-head { display: flex; flex-wrap: wrap; gap: 1.5rem 2.5rem; align-items: center; }
 .donor-head > div { display: grid; gap: .9rem; flex: 1 1 300px; justify-items: start; }
 .rows, .alerts { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--rule); border-radius: 6px; }
@@ -199,6 +201,7 @@ a.grow strong { text-decoration: underline; }
 .unread { box-shadow: inset 4px 0 0 var(--alarm); }
 .unread a { font-weight: 650; }
 @media (max-width: 480px) {
+  .wide-only { display: none; }
   .tag { text-align: left; min-width: 0; }
   .mark-abo { font-size: 4.4rem; }
 }

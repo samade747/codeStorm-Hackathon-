@@ -66,6 +66,16 @@ function phone(value: unknown): string {
   return v;
 }
 
+function emailAddress(value: unknown): string {
+  const v = text(value, "Email").toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw new UserError("Enter a valid email address.");
+  return v;
+}
+function newPassword(value: unknown): string {
+  const v = String(value ?? "");
+  if (v.length < 8 || v.length > 200) throw new UserError("Use a password of at least 8 characters.");
+  return v;
+}
 function place(f: Record<string, unknown>) {
   if (!isCountry(f.country)) throw new UserError("Choose a country.");
   // Cities are typed, so tidy the spacing. Matching ignores capital letters.
@@ -116,11 +126,8 @@ function donorFields(f: Fields) {
 export async function register(db: DB, f: Fields): Promise<number> {
   const role = oneOf(f.role, ["donor", "requester", "hospital"] as const, "account type");
   const name = text(f.name, role === "hospital" ? "Hospital name" : "Full name");
-  const email = text(f.email, "Email").toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new UserError("Enter a valid email address.");
-  const password = String(f.password ?? "");
-  if (password.length < 8 || password.length > 200)
-    throw new UserError("Use a password of at least 8 characters.");
+  const email = emailAddress(f.email);
+  const password = newPassword(f.password);
   const tel = phone(f.phone);
   const { country, city } = place(f);
   const gives = role === "donor" ? choices(f.gives, PUBLIC_KINDS, "Choose at least one thing you can give.") : [];
@@ -139,7 +146,7 @@ export async function register(db: DB, f: Fields): Promise<number> {
         [role, name, email, tel, country, city, hash],
       ),
     );
-    if (!user) throw new UserError("That email already has an account. Sign in instead.");
+    if (!user) throw new UserError("That email already has an account. Log in instead.");
     if (role === "donor")
       await q.query(
         `insert into donors (user_id, gives, blood_group, gender, dob, weight_kg, last_donation)
@@ -160,8 +167,8 @@ export async function register(db: DB, f: Fields): Promise<number> {
 
 const MAX_FAILURES = 8;
 
-export async function login(db: DB, emailInput: unknown, password: unknown): Promise<number> {
-  const email = String(emailInput ?? "").trim().toLowerCase();
+/** Checks a password, and slows down repeated guesses for the same email. */
+async function verifyPassword(db: DB, email: string, password: unknown, mismatch: string): Promise<number> {
   const recent = await db.query<{ n: number }>(
     `select count(*)::int n from login_failures where email = $1 and at > now() - interval '15 minutes'`,
     [email],
@@ -175,14 +182,49 @@ export async function login(db: DB, emailInput: unknown, password: unknown): Pro
   );
   if (!user || !(await checkPassword(String(password ?? ""), user.password_hash))) {
     await db.query(`insert into login_failures (email) values ($1)`, [email.slice(0, 200)]);
-    throw new UserError("That email and password do not match.");
+    throw new UserError(mismatch);
   }
   await db.query(`delete from login_failures where email = $1`, [email]);
   return user.id;
 }
 
+export const login = (db: DB, email: unknown, password: unknown) =>
+  verifyPassword(db, String(email ?? "").trim().toLowerCase(), password, "That email and password do not match.");
+
+/** Changes the email, the password or both. Every device is logged out afterwards. */
+export async function changeLogin(db: DB, user: User, f: Fields) {
+  const email = emailAddress(f.email);
+  const next = f.new_password ? await hashPassword(newPassword(f.new_password)) : null;
+  await verifyPassword(db, user.email, f.current_password, "Your current password is not correct.");
+  await db.tx(async (q) => {
+    if ((await q.query(`select 1 from users where email = $1 and id <> $2`, [email, user.id])).length)
+      throw new UserError("Another account already uses that email.");
+    await q.query(`update users set email = $2, password_hash = coalesce($3, password_hash) where id = $1`, [user.id, email, next]);
+    await q.query(`delete from sessions where user_id = $1`, [user.id]);
+  });
+}
+
+/** Saves the profile fields that this kind of account may change. */
+export async function updateProfile(db: DB, user: User, f: Fields) {
+  if (user.role === "donor") return updateDonor(db, user.id, f);
+  const tel = phone(f.phone);
+  if (user.role === "hospital") {
+    // The name, city and licence were checked by an admin, so they stay as they were approved.
+    const address = text(f.address, "Address", 200);
+    const cash = currency(f.currency);
+    return db.tx(async (q) => {
+      await q.query(`update users set phone = $2 where id = $1`, [user.id, tel]);
+      await q.query(`update hospitals set address = $2, currency = $3 where user_id = $1`, [user.id, address, cash]);
+    });
+  }
+  const name = text(f.name, "Full name");
+  const { country, city } = user.role === "admin" ? user : place(f);
+  await db.query(`update users set name = $2, phone = $3, country = $4, city = $5 where id = $1`, [user.id, name, tel, country, city]);
+}
+
 export async function updateDonor(db: DB, donorId: number, f: Fields) {
   const gives = choices(f.gives, PUBLIC_KINDS, "Choose at least one thing you can give.");
+  const name = text(f.name, "Full name");
   const { country, city } = place(f);
   const tel = phone(f.phone);
   await db.tx(async (q) => {
@@ -201,7 +243,7 @@ export async function updateDonor(db: DB, donorId: number, f: Fields) {
         [donorId, h.blood_group, h.gender, h.dob, h.weight, h.last]);
     }
     await q.query(`update donors set gives = $2 where user_id = $1`, [donorId, gives]);
-    await q.query(`update users set country = $2, city = $3, phone = $4 where id = $1`, [donorId, country, city, tel]);
+    await q.query(`update users set name = $2, country = $3, city = $4, phone = $5 where id = $1`, [donorId, name, country, city, tel]);
   });
 }
 
@@ -399,7 +441,7 @@ export async function acceptRequest(db: DB, donorId: number, requestId: number, 
 
     if (isBloodKind(r.kind)) {
       const blood = asBloodDonor(d);
-      if (!blood) throw new UserError("Add your blood group and health details on your dashboard first.");
+      if (!blood) throw new UserError("Add your blood group and health details on your profile first.");
       if (!canGive(blood.blood_group, r.blood_group!, r.kind))
         throw new UserError(`${blood.blood_group} ${KIND[r.kind].title.toLowerCase()} is not suitable for a ${r.blood_group} patient.`);
       const e = eligibility(blood, r.kind);

@@ -113,7 +113,7 @@ async function DonorPanel({ r, user, live }: { r: FullRequest; user: User | null
       <p>{groups
         ? `Donors with ${groups} can give ${product} to this patient.`
         : "You give it directly to the hospital, which records it for the patient."}</p>
-      <div className="row"><Link href="/register?role=donor" className="btn">Become a donor</Link><Link href="/login" className="btn btn-ghost">Sign in</Link></div>
+      <div className="row"><Link href="/register?role=donor" className="btn">Become a donor</Link><Link href="/login" className="btn btn-ghost">Log in</Link></div>
     </section>
   ) : null;
   if (user.role !== "donor") return null;
@@ -133,7 +133,7 @@ async function DonorPanel({ r, user, live }: { r: FullRequest; user: User | null
   function bloodBlock(): string | null {
     if (!isBloodKind(kind)) return null;
     const blood = asBloodDonor(donor);
-    if (!blood) return "Add your blood group and health details on your dashboard to help here.";
+    if (!blood) return "Add your blood group and health details on your profile to help here.";
     if (!canGive(blood.blood_group, r.blood_group!, kind))
       return `Your ${blood.blood_group} ${product} does not suit a ${r.blood_group} patient. Please share this with someone who has ${groups}.`;
     const e = eligibility(blood, kind);

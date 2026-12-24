@@ -1,8 +1,7 @@
 import Link from "next/link";
-import { availabilityAction, checkInAction, donorDetailsAction, openOrganCardAction, organCardAction, reviewHospitalAction, stockAction } from "@/app/actions";
+import { availabilityAction, checkInAction, openOrganCardAction, organCardAction, reviewHospitalAction, stockAction } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
-import { DonorFields } from "@/components/DonorFields";
-import { Checks, Field, Select } from "@/components/fields";
+import { Checks, Field } from "@/components/fields";
 import { GroupMark, RequestLabel, RowMark } from "@/components/Label";
 import { LocalTime } from "@/components/LocalTime";
 import { requireUser } from "@/lib/auth";
@@ -10,7 +9,7 @@ import { eligibility, GROUPS, today, todayAtLatest, type Group } from "@/lib/blo
 import { getDb } from "@/lib/db";
 import { dueText, plural, showDate, URGENCY } from "@/lib/format";
 import { amount, count, isBloodKind, KIND, ORGANS, summary, type Kind } from "@/lib/kinds";
-import { countryName, countryOptions } from "@/lib/places";
+import { countryName } from "@/lib/places";
 import { openRequests, requestsBy, stockOf, suits, type OwnRequest } from "@/lib/queries";
 import { asBloodDonor, findVisit, type DeskVisit, type Donor, type OrganCard, type User } from "@/lib/service";
 
@@ -93,6 +92,7 @@ async function DonorHome({ user }: { user: User }) {
           <ActionForm action={availabilityAction}>
             <button name="available" value={d.available ? "0" : "1"} className="btn btn-ghost">{d.available ? "Pause alerts" : "Turn alerts on"}</button>
           </ActionForm>
+          <Link href="/profile">Change what you give</Link>
         </div>
       </section>
 
@@ -114,21 +114,11 @@ async function DonorHome({ user }: { user: User }) {
               </li>
             ))}</ul>
           ) : <p className="empty">Donations that a hospital records appear here.</p>}
-          <OrganCardPanel card={card} />
           <h2>Your requests</h2>
           {own.length > 0 && <RequestRows items={own} />}
           <p><Link href="/requests/new" className="btn btn-ghost">Ask for help</Link></p>
         </div>
-        <div>
-          <h2>Your details</h2>
-          <ActionForm action={donorDetailsAction} className="stack">
-            <DonorFields today={today()} donor={d} />
-            <Select label="Country" name="country" options={countryOptions()} defaultValue={user.country} />
-            <Field label="City" name="city" defaultValue={user.city} />
-            <Field label="Phone" name="phone" type="tel" defaultValue={user.phone} />
-            <button className="btn btn-ghost">Save details</button>
-          </ActionForm>
-        </div>
+        <OrganCardPanel card={card} />
       </section>
     </>
   );

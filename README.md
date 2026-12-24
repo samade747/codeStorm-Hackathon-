@@ -13,7 +13,7 @@ npm run dev
 
 Open http://localhost:3000. With no settings, the app uses a Postgres database that runs inside it, stored in `.data/`, and fills it with invented demo people. Delete `.data/` to start again.
 
-The sign-in page has one-click demo accounts. To sign in by hand, use the password `demo1234`.
+The login page has one-click demo accounts. To log in by hand, use the password `demo1234`.
 
 | Account | Role |
 | --- | --- |
@@ -25,7 +25,7 @@ The sign-in page has one-click demo accounts. To sign in by hand, use the passwo
 
 ## Three-minute demo
 
-Use two browser profiles, so that you can stay signed in as two people.
+Use two browser profiles, so that you can stay logged in as two people.
 
 1. On the home page, pick a blood group. The list changes to the patients that donor can help.
 2. As the **patient's family**, ask for one unit of O+ blood at Seaview Teaching Hospital.

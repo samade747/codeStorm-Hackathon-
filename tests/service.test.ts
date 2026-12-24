@@ -136,7 +136,7 @@ test("a donor cannot edit away a recorded donation", async () => {
   const d = await donor("B+");
   await s.acceptRequest(db, d, await ask({}, hospital), OK);
   await s.checkInDonor(db, hospital.id, (await pledge(d)).code, "donated");
-  await fails(s.updateDonor(db, d, { gives: ["blood"], weight_kg: 70, last_donation: "", country: "PK", city: "Karachi", phone: "+92 300 1234567" }), /more recent/);
+  await fails(s.updateDonor(db, d, { name: "Donor", gives: ["blood"], weight_kg: 70, last_donation: "", country: "PK", city: "Karachi", phone: "+92 300 1234567" }), /more recent/);
 });
 
 test("login checks the password and slows down guessing", async () => {
@@ -168,7 +168,7 @@ test("people who only give goods cannot take a blood request", async () => {
   const id = await ask({}, hospital);
   assert.deepEqual(await alerted(id), []);
   await fails(s.acceptRequest(db, d, id, OK), /Add your blood group/);
-  await s.updateDonor(db, d, { gives: ["blood"], blood_group: "B+", gender: "male", dob: "1995-01-01", weight_kg: 70, country: "PK", city: "Karachi", phone: "+92 300 1234567" });
+  await s.updateDonor(db, d, { name: "Donor", gives: ["blood"], blood_group: "B+", gender: "male", dob: "1995-01-01", weight_kg: 70, country: "PK", city: "Karachi", phone: "+92 300 1234567" });
   await s.acceptRequest(db, d, id, OK);
 });
 
@@ -217,4 +217,27 @@ test("a request uses its hospital's currency, and the new kinds work", async () 
     await s.acceptRequest(db, d, id, { ...OK, quantity: extra.units });
   }
   await fails(s.register(db, { ...base(), role: "requester", name: "X", country: "XX" }), /country/);
+});
+
+test("each account changes only its own allowed profile fields", async () => {
+  const f = { name: "New Name", phone: "+44 20 7946 0000", country: "GB", city: "London", address: "Road 2", currency: "GBP" };
+  await s.updateProfile(db, family, f);
+  const { name, country, city } = await load(family.id);
+  assert.deepEqual({ name, country, city }, { name: "New Name", country: "GB", city: "London" });
+  // An approved hospital keeps its approved name and place.
+  await s.updateProfile(db, hospital, f);
+  const h = await load(hospital.id);
+  assert.deepEqual([h.name, h.city, h.phone], ["H1", "Karachi", f.phone]);
+});
+
+test("changing login details needs the current password and ends other sessions", async () => {
+  await db.query(`insert into sessions values ('x', $1, now() + interval '1 day')`, [family.id]);
+  const change = { email: "new@x.pk", new_password: "password2", current_password: "password1" };
+  await fails(s.changeLogin(db, family, { ...change, current_password: "wrong" }), /not correct/);
+  await fails(s.changeLogin(db, family, { ...change, email: hospital.email }), /already uses/);
+  await fails(s.changeLogin(db, family, { ...change, new_password: "short" }), /at least 8/);
+  await s.changeLogin(db, family, change);
+  assert.equal((await db.query(`select 1 from sessions where user_id = $1`, [family.id])).length, 0);
+  assert.equal(await s.login(db, "new@x.pk", "password2"), family.id);
+  await fails(s.login(db, "new@x.pk", "password1"), /do not match/);
 });
