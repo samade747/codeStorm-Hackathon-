@@ -11,6 +11,7 @@ import { getDb, isDemo, type DB } from "@/lib/db";
 import { alertLink, plural, showDate } from "@/lib/format";
 import { deliverAlerts, mailOn } from "@/lib/mail";
 import { DEMO_ACCOUNTS, DEMO_PASSWORD, isDemoAccount } from "@/lib/seed";
+import { TOUR } from "@/lib/tour";
 import { safeNext, withNext } from "@/lib/next";
 import * as opd from "@/lib/opd";
 import * as service from "@/lib/service";
@@ -91,7 +92,8 @@ export async function demoLoginAction(_: FormState, form: FormData): Promise<For
     await startSession(await service.login(await getDb(), account.email, DEMO_PASSWORD));
   });
   if (state.error) return state;
-  redirect("/dashboard");
+  const to = form.get("to");
+  redirect(TOUR.some((t) => t.steps.some(([path]) => path === to)) ? String(to) : "/dashboard");
 }
 
 export async function logoutAction() {
@@ -271,10 +273,14 @@ export async function addStaffAction(_: FormState, form: FormData) {
   return asOwner(async (db, id) => `${await service.addStaff(db, id, fieldsOf(form))} can log in now. Give them their email and password in person.`);
 }
 export async function removeStaffAction(_: FormState, form: FormData) {
-  return asOwner((db, id) => service.removeStaff(db, id, idOf(form)));
+  return asOwner((db, id) => {
+    if (isDemo()) throw new service.UserError("Demo accounts are shared, so staff cannot be removed.");
+    return service.removeStaff(db, id, idOf(form));
+  });
 }
 export async function staffPasswordAction(_: FormState, form: FormData) {
   return asOwner(async (db, id) => {
+    if (isDemo()) throw new service.UserError("Demo accounts are shared, so their login cannot be changed.");
     await service.setStaffPassword(db, id, idOf(form), form.get("password"));
     return "New password saved. They were logged out.";
   });

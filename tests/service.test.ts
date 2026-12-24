@@ -261,6 +261,11 @@ test("the demo fills an empty database once and keeps its dates current", async 
   assert.equal(await total(), before);
   const late = await db.query(`select 1 from requests where status in ('open','pending') and needed_by < $1`, [today()]);
   assert.equal(late.length, 0);
+  // The queue and the patient's visit come back once their day has passed.
+  await db.query(`update appointments set day = day - 30`);
+  await prepareDemo(db);
+  const next = await db.query(`select 1 from appointments where status = 'booked' and day >= $1`, [today()]);
+  assert.equal(next.length, 4);
 });
 
 test("a suspended hospital takes no donors until it is restored", async () => {

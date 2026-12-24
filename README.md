@@ -100,7 +100,7 @@ Open http://localhost:3000. The site starts empty and keeps its data in `.data/l
 4. As the hospital, open Doctors and OPD and add a doctor. As the family, open Find a doctor and book a time.
 5. As the hospital, add an OPD. As the family, find the hospital and get a token. Then call it from the queue.
 
-To see the site full of invented people instead, run `npm run demo`. The login page then has a button for each type of user. The demo uses its own database and never touches real data.
+To see the site full of invented people instead, run `npm run demo`. The page `/demo` then lists every feature with a button that opens it as the right user. The demo uses its own database and never touches real data.
 
 ## Built with
 
@@ -151,7 +151,7 @@ Reminders and closing of old requests run once a day. Vercel calls `/api/daily` 
 
 Point an uptime monitor at `/api/health`. It answers 503 when the database cannot be reached.
 
-Tables are created on the first visit, and a new version updates them by itself. Never set `DEMO_MODE` on a site for real people.
+Tables are created on the first visit, and a new version updates them by itself. Never set `DEMO_MODE` on a site for real people. To show the project online, deploy it a second time with its own empty database and `DEMO_MODE=1`.
 
 ## Rules it follows
 

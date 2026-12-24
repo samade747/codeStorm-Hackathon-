@@ -93,9 +93,10 @@ legend { font-weight: 600; padding: 0; margin-bottom: .6rem; }
 .kinds label:has(:checked) { background: var(--ink); border-color: var(--ink); color: #fff; }
 .kinds label:has(:focus-visible) { outline: 3px solid var(--abo-O); outline-offset: 2px; }
 .card-code { font-size: 1.5rem; letter-spacing: .1em; }
-.demo > fieldset { gap: .5rem; justify-items: stretch; }
-.demo button { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding: .7rem .9rem; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); font: inherit; color: inherit; cursor: pointer; text-align: left; }
-.demo button:hover { border-color: var(--ink); }
+.tour { display: grid; gap: 1.25rem; max-width: 46rem; }
+.demo > fieldset, div.demo { display: grid; gap: .5rem; justify-items: stretch; }
+.demo button, .demo a { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding: .7rem .9rem; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); font: inherit; color: inherit; cursor: pointer; text-align: left; text-decoration: none; }
+.demo button:hover, .demo a:hover { border-color: var(--ink); }
 .demo span { color: var(--soft); }
 
 /* The blood group mark */

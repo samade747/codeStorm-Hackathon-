@@ -58,6 +58,24 @@ export async function prepareDemo(db: DB) {
      where u.id = r.requester_id and u.email like $2 and r.status in ('open', 'pending') and r.needed_by < $1::date`,
     [today(), `%${DEMO_DOMAIN}`],
   );
+  await refreshVisits(db).catch((e: Error) => console.error("Demo queue not refreshed:", e.message));
+}
+
+/** Gives the demo hospital patients in today's queue, and the demo patient a visit to come. */
+async function refreshVisits(db: DB) {
+  // A visitor playing the admin may have suspended it.
+  await db.query(`update hospitals set status = 'verified' where user_id = (select id from users where email = 'hospital@qatra.example')`);
+  const [children] = await db.query<{ id: number; hospital_id: number; time_zone: string }>(
+    `select o.id, o.hospital_id, h.time_zone from opds o join hospitals h on h.user_id = o.hospital_id where o.doctor = 'Dr Nadia Karim' and o.active`);
+  if (children && (await db.query<{ n: number }>(
+    `select count(*)::int n from appointments where opd_id = $1 and day = (now() at time zone $2)::date and status = 'booked'`, [children.id, children.time_zone]))[0].n < 2)
+    for (const patient_name of ["Sadia Aslam", "Yusuf Aslam", "Mehwish Tahir"]) await addWalkIn(db, children.hospital_id, children.id, { patient_name });
+
+  const [bilal] = await db.query<User>(`select * from users where email = 'patient@qatra.example'`);
+  const [skin] = await findDoctors(db, { words: "Hira" });
+  if (!bilal || !skin || (await db.query(`select 1 from appointments where user_id = $1 and status = 'booked' and day >= $2`, [bilal.id, today()])).length) return;
+  const [free] = (await openTimes(db, [skin])).get(skin.id)!.slice(1);
+  await book(db, bilal, skin.id, { patient_name: bilal.name, phone: bilal.phone, day: free.day, time: free.times[Math.min(4, free.times.length - 1)] });
 }
 
 /** Adds all the demo data or none of it. */
@@ -113,10 +131,9 @@ async function seed(db: DB) {
   await saveOpd(db, seaview.id, { name: "Skin", doctor: "Dr Hira Malik", about: "MBBS, FCPS. English and Urdu", bring: "Old prescriptions", slot_minutes: "15", days: week, starts: "09:00", ends: "13:00", fee: 2000 });
   await saveOpd(db, seaview.id, { name: "Bones and joints", doctor: "Dr Omar Siddiqui", about: "MS Orthopaedics", bring: "X-rays and an ID", slot_minutes: "20", days: ["1", "2", "3", "4", "5"], starts: "16:00", ends: "19:00", fee: 2500 });
   await saveOpd(db, riverside.id, { name: "Heart", doctor: "Dr Grace Bennett", about: "MRCP. English and French", slot_minutes: "30", days: ["1", "2", "4"], starts: "10:00", ends: "15:00" });
-  const [skin] = await findDoctors(db, { words: "Hira" });
-  const [free] = (await openTimes(db, [skin])).get(skin.id)!.slice(1);
-  await book(db, bilal, skin.id, { patient_name: bilal.name, phone: bilal.phone, day: free.day, time: free.times[4] });
-  for (const patient_name of ["Sadia Aslam", "Yusuf Aslam", "Mehwish Tahir"]) await addWalkIn(db, seaview.id, 1, { patient_name });
+  await db.query(
+    `insert into appointments (opd_id, user_id, patient_name, phone, day, token, status, due, minutes)
+     select id, $1, 'Rashid Ahmed', $2, $3, 1, 'seen', '09:30', slot_minutes from opds where name = 'Skin'`, [bilal.id, bilal.phone, addDays(today(), -21)]);
 
   const levels: Record<Group, number> = { "O-": 2, "O+": 14, "A-": 3, "A+": 11, "B-": 1, "B+": 9, "AB-": 0, "AB+": 6 };
   for (const [g, units] of Object.entries(levels)) await setStock(db, seaview.id, g, units);
@@ -136,6 +153,21 @@ async function seed(db: DB) {
     const [p] = await db.query<{ code: string }>(`select code from pledges where donor_id = $1 and request_id = $2`, [who.id, id]);
     await checkInDonor(db, seaview.id, p.code, "donated");
   };
+
+  // Finished stories, so that donations, certificates and records are not empty.
+  const done = async (who: User, daysAgo: number, wanted: Ask) => {
+    const id = await ask(bilal, seaview, wanted);
+    await verifyRequest(db, seaview.id, id);
+    const last = (await db.query<{ last_donation: string | null }>(`select last_donation from donors where user_id = $1`, [who.id]))[0].last_donation;
+    await accept(who, id, wanted.group ? undefined : wanted.n);
+    await receive(who, id);
+    await db.query(`update requests set created_at = now() - make_interval(days => $2 + 1) where id = $1`, [id, daysAgo]);
+    await db.query(`update pledges set created_at = now() - make_interval(days => $2), closed_at = now() - make_interval(days => $2) where request_id = $1`, [id, daysAgo]);
+    await db.query(`update donors set last_donation = $2 where user_id = $1`, [who.id, last]);
+  };
+  await done(donors[0], 150, { patient: "Khadija Bibi", group: "O+", n: 1, urgency: "urgent", days: 2 });
+  await done(donors[9], 300, { patient: "Rashid Ahmed", group: "O-", n: 1, urgency: "critical", days: 1 });
+  await done(farhan, 12, { patient: "Rashid Ahmed", kind: "equipment", what: "Folding wheelchair", n: 1, urgency: "planned", days: 5 });
 
   const father = await ask(bilal, seaview, { patient: "Rashid Ahmed", group: "B+", n: 3, urgency: "critical", days: 1, note: "Surgery ward, bed 14." });
   await verifyRequest(db, seaview.id, father);

@@ -4,11 +4,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { currentUser } from "@/lib/auth";
+import { isDemo } from "@/lib/db";
 import { mailOn } from "@/lib/mail";
 import { unreadCount } from "@/lib/queries";
 import { logoutAction } from "./actions";
 
 export const metadata: Metadata = {
+  robots: isDemo() ? { index: false } : undefined,
   title: { default: "Qatra: donors for hospital patients", template: "%s | Qatra" },
   description: "Hospitals confirm each patient's need, and Qatra calls the right donors nearby.",
 };
@@ -39,6 +41,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
             )}
           </nav>
         </header>
+        {isDemo() && <p className="notice no-print">Demo with invented people. Do not enter real details. <Link href="/demo">See every feature</Link></p>}
         {user && !user.staff && !user.confirmed && mailOn() && (
           <p className="notice">We sent a link to {user.email}. Open it before you ask, book or donate. <Link href="/profile">No email?</Link></p>
         )}
