@@ -1,0 +1,125 @@
+// Demo data only. All people and hospitals are invented.
+import { addDays, today, type Group } from "./blood";
+import type { DB } from "./db";
+import { hashPassword } from "./password";
+import type { Kind } from "./kinds";
+import { acceptRequest, checkInDonor, createRequest, saveOrganCard, setStock, verifyRequest, type User } from "./service";
+
+export const DEMO_PASSWORD = "demo1234";
+export const DEMO_ACCOUNTS = [
+  { email: "donor@qatra.example", label: "Donor", who: "Ayesha, O+" },
+  { email: "giver@qatra.example", label: "Supporter", who: "Farhan, money and equipment" },
+  { email: "patient@qatra.example", label: "Patient family", who: "Bilal, for his father" },
+  { email: "hospital@qatra.example", label: "Hospital desk", who: "Seaview Teaching Hospital" },
+  { email: "admin@qatra.example", label: "Admin", who: "Approves hospitals" },
+];
+
+const PLACES = {
+  Karachi: { country: "PK", currency: "PKR", dial: "92" },
+  London: { country: "GB", currency: "GBP", dial: "44" },
+  Nairobi: { country: "KE", currency: "KES", dial: "254" },
+  Toronto: { country: "CA", currency: "CAD", dial: "1" },
+};
+
+const DONORS: [string, Group, "male" | "female", keyof typeof PLACES, string, number | null][] = [
+  ["Ayesha Khan", "O+", "female", "Karachi", "donor@qatra.example", 150],
+  ["Hamza Siddiqui", "O-", "male", "Karachi", "", 120],
+  ["Sana Mirza", "A+", "female", "Karachi", "", null],
+  ["Usman Tariq", "B+", "male", "Karachi", "", 200],
+  ["Fatima Noor", "B+", "female", "Karachi", "", 30],
+  ["Danish Iqbal", "AB+", "male", "Karachi", "", null],
+  ["Zainab Ali", "A-", "female", "Karachi", "", 170],
+  ["Omar Farooq", "O+", "male", "Karachi", "", 95],
+  ["Hira Shah", "B-", "female", "Karachi", "", null],
+  ["Saad Ahmed", "O-", "male", "Karachi", "", 300],
+  ["Mariam Yousuf", "O+", "female", "Karachi", "", null],
+  ["Kashif Raza", "A+", "male", "Karachi", "", 40],
+  ["Grace Turner", "A+", "female", "London", "", 210],
+  ["Tom Fletcher", "B+", "male", "London", "", 100],
+  ["Priya Nair", "O+", "female", "London", "", null],
+  ["Marek Nowak", "AB-", "male", "London", "", 180],
+  ["David Otieno", "O-", "male", "Nairobi", "", null],
+  ["Wanjiru Kamau", "A-", "female", "Nairobi", "", 130],
+];
+
+export async function seedIfEmpty(db: DB): Promise<boolean> {
+  if ((await db.query(`select 1 from users limit 1`)).length) return false;
+  const hash = await hashPassword(DEMO_PASSWORD);
+  let n = 0;
+  const user = async (role: string, name: string, city: keyof typeof PLACES, email = ""): Promise<User> => {
+    n += 1;
+    const [u] = await db.query<User>(
+      `insert into users (role, name, email, phone, country, city, password_hash) values ($1,$2,$3,$4,$5,$6,$7) returning *`,
+      [role, name, email || `person${n}@qatra.example`, `+${PLACES[city].dial} 555 01${String(n).padStart(2, "0")}`, PLACES[city].country, city, hash],
+    );
+    return u;
+  };
+  const hospital = async (name: string, city: keyof typeof PLACES, address: string, status: string, email = "") => {
+    const u = await user("hospital", name, city, email);
+    await db.query(`insert into hospitals (user_id, address, license_no, status, currency) values ($1,$2,$3,$4,$5)`, [
+      u.id, address, `DEMO-${1000 + u.id}`, status, PLACES[city].currency,
+    ]);
+    return u;
+  };
+
+  await user("admin", "Qatra Admin", "Karachi", "admin@qatra.example");
+  const seaview = await hospital("Seaview Teaching Hospital", "Karachi", "Block 4, Shoreline Avenue", "verified", "hospital@qatra.example");
+  const riverside = await hospital("Riverside Memorial Hospital", "London", "12 Canal Bank Road", "verified");
+  const acacia = await hospital("Acacia Care Hospital", "Nairobi", "Hillview Road", "verified");
+  await hospital("New Town Clinic", "Toronto", "9 Garden Street", "pending");
+  const bilal = await user("requester", "Bilal Ahmed", "Karachi", "patient@qatra.example");
+
+  const donors: User[] = [];
+  for (const [i, [name, group, gender, city, email, ago]] of DONORS.entries()) {
+    const u = await user("donor", name, city, email);
+    donors.push(u);
+    await db.query(
+      `insert into donors (user_id, gives, blood_group, gender, dob, weight_kg, last_donation) values ($1,$2,$3,$4,$5,$6,$7)`,
+      [u.id, i % 3 ? ["blood", "platelets", "plasma"] : ["blood", "platelets", "plasma", "medicine"], group, gender, `${1984 + i}-05-14`, 58 + i, ago === null ? null : addDays(today(), -ago)],
+    );
+  }
+
+  const levels: Record<Group, number> = { "O-": 2, "O+": 14, "A-": 3, "A+": 11, "B-": 1, "B+": 9, "AB-": 0, "AB+": 6 };
+  for (const [g, units] of Object.entries(levels)) await setStock(db, seaview.id, g, units);
+
+  const farhan = await user("donor", "Farhan Malik", "Karachi", "giver@qatra.example");
+  await db.query(`insert into donors (user_id, gives) values ($1, $2)`, [farhan.id, ["funds", "medicine", "equipment", "volunteer"]]);
+  await saveOrganCard(db, donors[0].id, { organs: ["Kidney", "Corneas"], kin_name: "Adnan Khan (brother)", kin_phone: "+92 555 0199", adult: "on" });
+
+  type Ask = { patient: string; kind?: Kind; what?: string; group?: Group; n: number; urgency: string; days: number; note?: string };
+  const ask = (by: User, at: User, { patient, kind = "blood", what, group, n: units, urgency, days, note }: Ask) =>
+    createRequest(db, by, {
+      hospital_id: at.id, patient_name: patient, kind, blood_group: group, units, urgency, note,
+      needed_by: addDays(today(), days), [kind === "organ" ? "organ" : "item"]: what,
+    });
+  const accept = (who: User, id: number, quantity?: number) => acceptRequest(db, who.id, id, { agree: "on", quantity });
+  const receive = async (who: User, id: number) => {
+    const [p] = await db.query<{ code: string }>(`select code from pledges where donor_id = $1 and request_id = $2`, [who.id, id]);
+    await checkInDonor(db, seaview.id, p.code, "donated");
+  };
+
+  const father = await ask(bilal, seaview, { patient: "Rashid Ahmed", group: "B+", n: 3, urgency: "critical", days: 1, note: "Surgery ward, bed 14." });
+  await verifyRequest(db, seaview.id, father);
+  await accept(donors[3], father);
+  await receive(donors[3], father);
+  await accept(donors[7], father);
+
+  const dialysis = await ask(seaview, seaview, { patient: "Naseem Akhtar", kind: "funds", what: "Ten dialysis sessions", n: 60000, urgency: "urgent", days: 9 });
+  await accept(farhan, dialysis, 15000);
+  await receive(farhan, dialysis);
+
+  await ask(seaview, seaview, { patient: "Dengue ward", kind: "platelets", group: "O+", n: 4, urgency: "critical", days: 1 });
+  await ask(seaview, seaview, { patient: "Maternity ward", group: "O-", n: 2, urgency: "urgent", days: 2 });
+  await ask(seaview, seaview, { patient: "Thalassaemia centre", group: "A+", n: 4, urgency: "planned", days: 6 });
+  await ask(seaview, seaview, { patient: "Burns unit", kind: "plasma", group: "A+", n: 2, urgency: "urgent", days: 3 });
+  await ask(seaview, seaview, { patient: "Orthopaedic ward", kind: "equipment", what: "Folding wheelchairs", n: 3, urgency: "planned", days: 14 });
+  await ask(seaview, seaview, { patient: "Diabetes clinic", kind: "medicine", what: "Insulin glargine pens, 100 units/ml", n: 40, urgency: "urgent", days: 5 });
+  await ask(riverside, riverside, { patient: "Cardiac unit", group: "O+", n: 3, urgency: "planned", days: 5 });
+  await ask(acacia, acacia, { patient: "Emergency", group: "A-", n: 1, urgency: "critical", days: 1 });
+  await ask(riverside, riverside, { patient: "Newborn unit", kind: "milk", n: 2000, urgency: "urgent", days: 4 });
+  await ask(riverside, riverside, { patient: "Mobility fund", kind: "funds", what: "Two electric hospital beds", n: 3200, urgency: "planned", days: 30 });
+  await ask(acacia, acacia, { patient: "Outpatients", kind: "volunteer", what: "Swahili sign language interpreting", n: 12, urgency: "planned", days: 10 });
+  await ask(bilal, seaview, { patient: "Khadija Bibi", group: "O+", n: 2, urgency: "urgent", days: 3, note: "Planned caesarean on the third floor." });
+  await ask(bilal, seaview, { patient: "Rashid Ahmed", kind: "organ", what: "Kidney", group: "B+", n: 1, urgency: "urgent", days: 0 });
+  return true;
+}
