@@ -101,15 +101,18 @@ export async function MyAppointments({ user }: { user: User }) {
 }
 
 function Place({ p }: { p: MyPlace }) {
-  const today = p.day === clock(p.time_zone).day;
+  const now = clock(p.time_zone);
+  const today = p.day === now.day;
+  const at = expectedTime(p, p.token);
   return (
     <article className="panel">
       <div className="between"><strong>{p.patient_name}</strong><span className={p.status === "called" ? "urgency critical" : ""}>{today && p.status === "booked" ? "Today" : PLACE[p.status]}</span></div>
       <p className="token"><small>Token</small><b>{p.token}</b></p>
-      <p><strong>{opdTitle(p)}</strong><br />{p.hospital}, {p.city}<br />{showDate(p.day)}, come by about {expectedTime(p, p.token)}</p>
+      <p><strong>{opdTitle(p)}</strong><br />{p.hospital}, {p.city}<br />{showDate(p.day)}, {today && at <= now.time ? "come as soon as you can" : `come by about ${at}`}</p>
+      {!p.open && <p className="msg-error">This place is not taking patients on Qatra right now. Call before you go.</p>}
       {today && p.status === "booked" && <p className="muted">{p.serving ? `Now seeing token ${p.serving}. ` : ""}{p.ahead === 0 ? "You are next." : `${p.ahead} waiting ahead of you.`}</p>}
       <div className="row">
-        <Link href={`/queue/${p.opd_id}`}>See the queue</Link>
+        {p.open && <Link href={`/queue/${p.opd_id}`}>See the queue</Link>}
         {p.status === "booked" && (
           <ActionForm action={cancelBookingAction} confirm="Cancel this place? Your token goes back and cannot be kept.">
             <input type="hidden" name="id" value={p.place_id} />

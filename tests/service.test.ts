@@ -415,23 +415,24 @@ test("the OPD queue calls in order, tells patients, and corrects mistakes", asyn
   const now = opd.clock("Asia/Karachi").day;
   for (const p of ["A", "B", "C"]) await bookFor(o.id, p, now);
   assert.equal(await opd.addWalkIn(db, hospital.id, o.id, { patient_name: "Walk" }), 4);
-  await fails(opd.callNext(db, other.id, o.id), /not open/);
+  await fails(opd.callNext(db, other.id, o.id, 0), /not open/);
 
-  assert.equal(await opd.callNext(db, hospital.id, o.id), 1);
+  assert.equal(await opd.callNext(db, hospital.id, o.id, 0), 1);
+  await fails(opd.callNext(db, hospital.id, o.id, 0), /just moved the queue/);
   const told = (await db.query<{ body: string }>(`select body from notifications where user_id = $1 and kind = 'opd' order by id`, [family.id])).map((n) => n.body);
   assert.match(told[0], /A's turn: token 1/);
   assert.match(told[1], /ahead of C/);
   const place = async (token: number) => (await opd.queueOf(db, o.id, now)).find((a) => a.token === token)!;
   await opd.setPlace(db, hospital.id, (await place(1)).id, "missed");
-  assert.equal(await opd.callNext(db, hospital.id, o.id), 2);
+  assert.equal(await opd.callNext(db, hospital.id, o.id, 0), 2);
   await opd.setPlace(db, hospital.id, (await place(1)).id, "booked");
   await fails(opd.setPlace(db, other.id, (await place(1)).id, "seen"), /not open/);
-  assert.equal(await opd.callNext(db, hospital.id, o.id), 1);
+  assert.equal(await opd.callNext(db, hospital.id, o.id, 2), 1);
   assert.equal((await place(2)).status, "seen");
   await fails(opd.cancelBooking(db, family.id, (await place(1)).id), /no longer/);
   await opd.cancelBooking(db, family.id, (await place(3)).id);
-  assert.equal(await opd.callNext(db, hospital.id, o.id), 4);
-  assert.equal(await opd.callNext(db, hospital.id, o.id), null);
+  assert.equal(await opd.callNext(db, hospital.id, o.id, 1), 4);
+  assert.equal(await opd.callNext(db, hospital.id, o.id, 4), null);
 });
 
 test("cancelling an OPD day tells patients and stops booking, and reminders go out once", async () => {
@@ -460,4 +461,16 @@ test("the hospital's own clock decides the day, and times are spread over the se
   assert.deepEqual(opd.clock("America/Los_Angeles", at), { day: "2026-03-01", time: "12:30" });
   const o = { starts: "09:00", ends: "13:00", capacity: 24 } as opd.Opd;
   assert.deepEqual([1, 2, 24, 90].map((t) => opd.expectedTime(o, t)), ["09:00", "09:10", "12:50", "13:00"]);
+});
+
+test("dropping a weekday from an OPD cancels only the bookings on it", async () => {
+  const o = await openOpd({ capacity: 10 });
+  const now = opd.clock("Asia/Karachi").day;
+  const [a, b] = [addDays(now, 1), addDays(now, 2)];
+  await bookFor(o.id, "A", a);
+  await bookFor(o.id, "B", b);
+  const dropped = new Date(`${a}T00:00:00Z`).getUTCDay();
+  await opd.saveOpd(db, hospital.id, { ...ALL_DAY, days: ALL_DAY.days.filter((d) => Number(d) !== dropped) }, o.id);
+  assert.deepEqual(await db.query(`select patient_name, status from appointments order by token, patient_name`), [
+    { patient_name: "A", status: "cancelled" }, { patient_name: "B", status: "booked" }]);
 });

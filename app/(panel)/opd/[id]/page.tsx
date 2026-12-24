@@ -63,6 +63,7 @@ export default async function Queue({ params, searchParams }: { params: Promise<
           ) : <p>Nobody yet.</p>}
           <ActionForm action={callNextAction}>
             <input type="hidden" name="id" value={o.id} />
+            <input type="hidden" name="in_room" value={current?.token ?? 0} />
             <button className="btn">{waiting.length ? `Call token ${waiting[0].token}` : current ? "Finish this patient" : "Call next"}</button>
           </ActionForm>
         </section>

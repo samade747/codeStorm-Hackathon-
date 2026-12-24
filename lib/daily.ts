@@ -41,7 +41,7 @@ export async function runDaily(db: DB, day = today()): Promise<boolean> {
        returning a.user_id, a.day, a.token, o.name, h.name hospital`, [addDays(day, 1)]);
     for (const p of places)
       await notify(q, [p.user_id], null, "opd", `Reminder: ${p.name} OPD at ${p.hospital} on ${showDate(p.day)}, token ${p.token}. If you cannot come, please cancel your place.`);
-    await q.query(`update appointments set status = case when status = 'called' then 'seen' else 'missed' end where status in ('booked','called') and day < $1`, [addDays(todayAtLatest(), -1)]);
+    await q.query(`update appointments set status = 'seen' where status = 'called' and day < $1`, [addDays(todayAtLatest(), -1)]);
 
     const late = await q.query<BloodRequest>(
       `update requests set status = 'cancelled' where status in ('open','pending') and needed_by < $1 returning *`,

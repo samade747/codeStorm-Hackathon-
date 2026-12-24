@@ -33,7 +33,7 @@ export const showDays = (days: number[]) =>
   days.length === 7 ? "Every day" : [1, 2, 3, 4, 5, 6, 0].filter((d) => days.includes(d)).map((d) => DAYS[d].slice(0, 3)).join(", ");
 
 /** Roughly when a token will be called, if every patient takes the same time. */
-export function expectedTime(o: Opd, token: number): string {
+export function expectedTime(o: Pick<Opd, "starts" | "ends" | "capacity">, token: number): string {
   const from = minutes(o.starts);
   const at = Math.min(from + Math.floor(((minutes(o.ends) - from) * (token - 1)) / o.capacity / 5) * 5, minutes(o.ends));
   return `${String(Math.floor(at / 60)).padStart(2, "0")}:${String(at % 60).padStart(2, "0")}`;
@@ -84,6 +84,11 @@ export async function saveOpd(db: DB, hospitalId: number, f: Fields, id?: number
       : await q.query(`insert into opds (hospital_id, name, doctor, days, starts, ends, capacity, fee) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`, [hospitalId, ...values]);
     if (!rows.length) throw new UserError("OPD not found.");
     await log(q, hospitalId, `${id ? "changed" : "opened"} the ${values[0]} OPD`);
+    // Bookings on a weekday that is no longer open would leave patients at a closed door.
+    if (id) {
+      const o = await lockOpd(q, id, hospitalId);
+      await cancelBookings(q, o, clock(o.time_zone).day, null, o.days);
+    }
   });
 }
 
@@ -95,9 +100,11 @@ async function lockOpd(q: Q, id: number, hospitalId?: number) {
   return o;
 }
 
-async function cancelBookings(q: Q, o: Opd & { hospital: string }, from: string, to: string | null) {
+/** Cancels bookings between two days and tells the patients. Weekdays in `keep` are left alone. */
+async function cancelBookings(q: Q, o: Opd & { hospital: string }, from: string, to: string | null, keep: number[] = []) {
   const gone = await q.query<Appointment>(
-    `update appointments set status = 'cancelled' where opd_id = $1 and day >= $2 and ($3::date is null or day <= $3) and status in ('booked','called') returning *`, [o.id, from, to]);
+    `update appointments set status = 'cancelled' where opd_id = $1 and day >= $2 and ($3::date is null or day <= $3) and status in ('booked','called')
+       and not (extract(dow from day)::int = any($4::int[])) returning *`, [o.id, from, to, keep]);
   for (const a of gone)
     if (a.user_id) await notify(q, [a.user_id], null, "opd", `${o.hospital} cancelled the ${o.name} OPD on ${showDate(a.day)}, so ${a.patient_name}'s place is cancelled. Please book another day.`);
   return gone.length;
@@ -195,11 +202,16 @@ export async function cancelBooking(db: DB, userId: number, id: number) {
 
 const told = (q: Q, a: Appointment | undefined, body: string) => (a?.user_id ? notify(q, [a.user_id], null, "opd", body) : undefined);
 
-/** Finishes with the patient in the room and calls the next token. */
-export async function callNext(db: DB, hospitalId: number, id: number): Promise<number | null> {
+/**
+ * Finishes with the patient in the room and calls the next token. `inRoom` is the token on the
+ * caller's screen (0 for nobody), so that two people pressing the button together call one patient.
+ */
+export async function callNext(db: DB, hospitalId: number, id: number, inRoom: number): Promise<number | null> {
   return db.tx(async (q) => {
     const o = await lockOpd(q, id, hospitalId);
     const { day } = clock(o.time_zone);
+    const [current] = await q.query<{ token: number }>(`select token from appointments where opd_id = $1 and day = $2 and status = 'called'`, [id, day]);
+    if ((current?.token ?? 0) !== inRoom) throw new UserError("Someone else has just moved the queue. Check the screen and try again.");
     await q.query(`update appointments set status = 'seen' where opd_id = $1 and day = $2 and status = 'called'`, [id, day]);
     const waiting = await q.query<Appointment>(
       `select * from appointments where opd_id = $1 and day = $2 and status = 'booked' order by token limit 3`, [id, day]);
@@ -238,10 +250,10 @@ export const queueOf = (db: DB, id: number, day: string) =>
   db.query<Appointment>(`select * from appointments where opd_id = $1 and day = $2 and status <> 'cancelled' order by token`, [id, day]);
 export const isClosed = async (db: DB, id: number, day: string) => (await dayState(db, id, day)).closed;
 
-export type MyPlace = Appointment & OpdRow & { place_id: number; ahead: number; serving: number | null };
+export type MyPlace = Appointment & OpdRow & { place_id: number; ahead: number; serving: number | null; open: boolean };
 /** A person's places, with how many are still in front and which token is in the room. */
 export const placesOf = (db: DB, userId: number) => db.query<MyPlace>(
-  `select o.*, a.*, a.id place_id, u.name hospital, u.city, h.currency, h.time_zone,
+  `select o.*, a.*, a.id place_id, o.active and h.status = 'verified' as open, u.name hospital, u.city, h.currency, h.time_zone,
      (select count(*) from appointments b where b.opd_id = a.opd_id and b.day = a.day and b.status = 'booked' and b.token < a.token)::int ahead,
      (select max(token) from appointments b where b.opd_id = a.opd_id and b.day = a.day and b.status = 'called') serving
    from appointments a join opds o on o.id = a.opd_id join hospitals h on h.user_id = o.hospital_id join users u on u.id = o.hospital_id

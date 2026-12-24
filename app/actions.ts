@@ -307,7 +307,7 @@ export async function walkInAction(_: FormState, form: FormData) {
 }
 export async function callNextAction(_: FormState, form: FormData) {
   return as("hospital", async (db, user) => {
-    const token = await opd.callNext(db, user.id, idOf(form));
+    const token = await opd.callNext(db, user.id, idOf(form), Number(form.get("in_room")));
     return token ? `Token ${token} called.` : "Nobody is waiting.";
   });
 }
