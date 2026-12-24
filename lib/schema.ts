@@ -187,6 +187,24 @@ alter table appointments add column if not exists due text not null default '';
 alter table appointments add column if not exists minutes int not null default 0;
 create unique index if not exists appointments_time on appointments (opd_id, day, due) where minutes > 0 and status <> 'cancelled';
 
+-- Kinds added later. The check is replaced as a whole.
+alter table requests drop constraint if exists requests_kind_check;
+alter table requests add constraint requests_kind_check
+  check (kind in ('blood','platelets','plasma','funds','medicine','equipment','tests','beds','milk','volunteer','organ'));
+
+-- What a donor has available. The quantity goes down as hospitals receive it.
+create table if not exists offers (
+  id serial primary key,
+  donor_id int not null references donors(user_id) on delete cascade,
+  kind text not null,
+  item text not null default '',
+  quantity int not null check (quantity >= 0),
+  currency text not null default '', -- for money only
+  created_at timestamptz not null default now()
+);
+create index if not exists offers_donor on offers (donor_id);
+alter table pledges add column if not exists offer_id int references offers(id) on delete set null;
+
 -- One row for each day on which the daily jobs ran.
 create table if not exists daily_runs (
   day date primary key

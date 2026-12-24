@@ -16,8 +16,9 @@ export default function Privacy() {
       </ul>
       <h2>Who sees it</h2>
       <ul>
-        <li><strong>The public</strong> sees what is needed, the hospital, the city and the date. It also sees each hospital&apos;s address and phone, its doctors and OPD hours, which times are free, and the token numbers in today&apos;s queue. Never a patient&apos;s name, a note or a private phone number.</li>
+        <li><strong>The public</strong> sees what is needed, the hospital, the city and the date. It also sees each hospital&apos;s address and phone, its doctors and OPD hours, which times are free, and the token numbers in today&apos;s queue. Never a patient&apos;s name, a note or a private phone number. If you list something you can give, the public sees what it is, how much and your city, but not your name.</li>
         <li><strong>The hospital</strong> named in a request sees the patient, the family&apos;s contact, and the name, number and planned visit of each donor who accepts. It can download these records.</li>
+        <li><strong>Verified hospitals</strong> can open a donor&apos;s profile: the name, city, what they can give and what they gave. They see a family&apos;s profile only if that family asked them, and only what was received at that hospital.</li>
         <li><strong>The family</strong> sees a donor&apos;s first name only.</li>
         <li><strong>Hospitals with your organ card code</strong> can open your card. We tell you each time.</li>
         <li><strong>Other verified hospitals</strong> in the same country see how much blood a hospital has in stock.</li>

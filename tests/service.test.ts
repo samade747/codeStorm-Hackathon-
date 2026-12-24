@@ -4,6 +4,7 @@ import { addDays, today } from "../lib/blood";
 import { openLocal, type DB } from "../lib/db";
 import * as account from "../lib/account";
 import { prepareDemo } from "../lib/seed";
+import * as offers from "../lib/offers";
 import * as opd from "../lib/opd";
 import { runDaily } from "../lib/daily";
 import { toCsv } from "../lib/csv";
@@ -618,4 +619,53 @@ test("one press alerts at most 200 people, and the next press reaches the others
   await db.query(`update donors set gives = '{blood}', blood_group = 'A+', gender = 'male', dob = '1990-01-01', weight_kg = 70 where user_id = any($1::int[])`, [people.map((p) => p.id)]);
   const critical = await s.createRequest(db, hospital, { patient_name: "P", kind: "blood", blood_group: "A+", units: 2, urgency: "critical", needed_by: addDays(today(), 1) });
   assert.equal((await db.query(`select 1 from notifications where request_id = $1 and kind = 'call'`, [critical])).length, 200);
+});
+
+test("a donor lists what they have, a hospital asks for it, and the list goes down when it arrives", async () => {
+  const d = await donor("O+", { city: "Lahore" });
+  const mri = { kind: "tests", item: "MRI scan", quantity: "3", free: "on" };
+  await fails(offers.addOffer(db, d, { ...mri, item: "Call 0300 1234567" }), /Leave phone numbers/);
+  await fails(offers.addOffer(db, d, { ...mri, kind: "blood" }), /Choose what you have/);
+  await fails(offers.addOffer(db, d, { ...mri, free: undefined }), /free of charge/);
+  await fails(offers.addOffer(db, family.id, mri), /Only donors/);
+  await offers.addOffer(db, d, mri);
+  const [mine] = await offers.offersOf(db, d);
+
+  // The public list has no name and no account number.
+  assert.deepEqual(Object.keys((await offers.allOffers(db, {}))[0]).sort(), ["city", "country", "currency", "id", "item", "kind", "quantity"]);
+
+  const id = await ask({ kind: "tests", item: "MRI of the brain", units: 2, blood_group: undefined }, family);
+  await fails(offers.askDonor(db, hospital.id, id, mine.id), /no longer open/);
+  await s.verifyRequest(db, hospital.id, id);
+  await fails(offers.askDonor(db, other.id, id, mine.id), /no longer open/);
+  assert.equal((await offers.offersFor(db, await request(id)))[0].asked, false);
+  await offers.askDonor(db, hospital.id, id, mine.id);
+  await fails(offers.askDonor(db, hospital.id, id, mine.id), /already asked/);
+
+  await fails(s.acceptRequest(db, d, id, { ...OK, quantity: 1, offer_id: 9999 }), /no longer on your list/);
+  await s.acceptRequest(db, d, id, { ...OK, quantity: 2, offer_id: mine.id });
+  await s.checkInDonor(db, hospital.id, (await pledge(d)).code, "donated", "2");
+  assert.equal((await offers.offersOf(db, d))[0].quantity, 1);
+
+  assert.deepEqual((await offers.givenBy(db, d)).map((g) => [g.item, g.quantity]), [["MRI of the brain", 2]]);
+  assert.deepEqual((await offers.receivedBy(db, family.id)).map((r) => [r.patient_name, r.units_filled]), [["Test Patient", 2]]);
+  await fails(offers.removeOffer(db, family, mine.id), /already removed/);
+  await offers.removeOffer(db, { id: admin, role: "admin" }, mine.id);
+  assert.equal((await offers.offersOf(db, d)).length, 0);
+});
+
+test("hospitals see donors' profiles, but only the families that asked them", async () => {
+  const d = await donor("O+");
+  assert.equal((await offers.personFor(db, hospital.id, d))?.role, "donor");
+  assert.equal(await offers.personFor(db, hospital.id, family.id), undefined);
+  assert.equal(await offers.personFor(db, hospital.id, other.id), undefined);
+  const id = await ask({ blood_group: "O+" });
+  await s.verifyRequest(db, hospital.id, id);
+  await s.acceptRequest(db, d, id, OK);
+  await s.checkInDonor(db, hospital.id, (await pledge(d)).code, "donated");
+  assert.equal((await offers.personFor(db, hospital.id, family.id))?.name, "Family");
+  assert.equal(await offers.personFor(db, other.id, family.id), undefined);
+  assert.equal((await offers.receivedBy(db, family.id, other.id)).length, 0);
+  await s.reviewHospital(db, admin, hospital.id, false);
+  assert.equal(await offers.personFor(db, hospital.id, d), undefined);
 });

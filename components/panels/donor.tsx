@@ -8,17 +8,18 @@ import { eligibility, type Group } from "@/lib/blood";
 import { getDb } from "@/lib/db";
 import { showDate, showVisit } from "@/lib/format";
 import { amount, isBloodKind, ORGANS, summary, type Kind } from "@/lib/kinds";
+import { offersOf } from "@/lib/offers";
 import { openRequests, requestsBy, suits } from "@/lib/queries";
 import { asBloodDonor, type Donor, type OrganCard, type User } from "@/lib/service";
 import { LatestAlerts, Tiles } from "./shared";
 
-type Offer = {
+type Promised = {
   id: number; visit_on: string | null; visit_part: string | null;
   request_id: number; code: string; status: string; quantity: number; closed_at: Date;
   kind: Kind; item: string; currency: string; blood_group: Group | null; hospital: string;
 };
 
-const offersOf = async (userId: number) => (await getDb()).query<Offer>(
+const promisedBy = async (userId: number) => (await getDb()).query<Promised>(
   `select p.id, p.visit_on, p.visit_part, p.request_id, p.code, p.status, p.quantity, p.closed_at, r.kind, r.item, r.currency, r.blood_group, h.name hospital
    from pledges p join requests r on r.id = p.request_id join users h on h.id = r.hospital_id
    where p.donor_id = $1 and p.status in ('pledged','donated') order by p.id desc`, [userId]);
@@ -26,7 +27,7 @@ const offersOf = async (userId: number) => (await getDb()).query<Offer>(
 /** What this donor offers, and the open requests they could answer today, nearest first. */
 async function load(user: User) {
   const [d] = await (await getDb()).query<Donor>(`select * from donors where user_id = $1`, [user.id]);
-  const offers = await offersOf(user.id);
+  const offers = await promisedBy(user.id);
   const active = offers.filter((o) => o.status === "pledged");
   const blood = d.gives.some(isBloodKind) ? asBloodDonor(d) : null;
   const near = (r: { city: string }) => Number(r.city.toLowerCase() === user.city.toLowerCase());
@@ -46,6 +47,7 @@ function Matches({ matches, blood }: Pick<Awaited<ReturnType<typeof load>>, "mat
 
 export async function DonorHome({ user }: { user: User }) {
   const { d, blood, active, matches, donated } = await load(user);
+  const listed = (await offersOf(await getDb(), user.id)).length;
   const e = blood && eligibility(blood);
   const resting = e && !e.ok;
 
@@ -75,6 +77,7 @@ export async function DonorHome({ user }: { user: User }) {
       <Tiles items={[
         { label: "Patients you can help", value: matches.length, href: "/dashboard/help" },
         { label: "Offers on the way", value: active.length, href: "/dashboard/donations" },
+        { label: "Available to give", value: listed, href: "/profile#available" },
         { label: "Donations recorded", value: donated, href: "/dashboard/donations" },
         ...(e ? [{ label: "Next blood donation", value: e.ok ? "Today" : e.nextDate ? showDate(e.nextDate) : "Not possible", href: "/profile" }] : []),
       ]} />
@@ -100,7 +103,7 @@ export async function DonorHelp({ user }: { user: User }) {
 }
 
 export async function DonorDonations({ user }: { user: User }) {
-  const offers = await offersOf(user.id);
+  const offers = await promisedBy(user.id);
   const active = offers.filter((o) => o.status === "pledged");
   const history = offers.filter((o) => o.status === "donated");
   return (

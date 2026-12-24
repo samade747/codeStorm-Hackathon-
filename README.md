@@ -31,7 +31,9 @@ The people and hospitals in these pictures are invented.
 Everyone has a login, a profile and a dashboard. Alerts appear on screen, and by email once mail is set up.
 
 **Donors**
-- Choose what to give: blood, platelets, plasma, money, medicine, equipment, breast milk or time
+- Choose what to give: blood, platelets, plasma, money, medicine, equipment, tests and scans, bed rent, breast milk or time
+- List what they have available on their profile, such as money, X-rays, an MRI scan for 2 people or the rent for 50 beds. The amount goes down as hospitals receive it
+- See everything they gave, with certificates
 - See only the patients they can safely help, and get an alert when one needs them
 - Say when they will come, change it or withdraw, and get a reminder
 - Show a code at the desk and get a certificate afterwards
@@ -40,6 +42,8 @@ Everyone has a login, a profile and a dashboard. Alerts appear on screen, and by
 
 **Patients and families**
 - Ask for help through the patient's hospital and follow it to the last donation
+- See on their profile what each patient received
+- Look through what donors have available, and ask for it through the hospital
 - Share an open request on WhatsApp
 - Find a doctor by name, speciality or city, and book a free time
 - Move or cancel an appointment, and add it to a calendar
@@ -47,6 +51,7 @@ Everyone has a login, a profile and a dashboard. Alerts appear on screen, and by
 
 **Hospitals, clinics and blood banks**
 - Confirm or reject requests, and alert more donors when needed
+- Find donors who listed what a request needs, open their profile, and ask one with a press
 - Receive donors by code and record what was given
 - Track blood stock, use it for a request, and see stock at other hospitals in the country
 - Add doctors with their hours, visit length, fee and what to bring
@@ -120,6 +125,7 @@ Where things are:
 | `lib/kinds.ts` | The things people can give |
 | `lib/service.ts` | Every action that changes data, with its permission checks |
 | `lib/opd.ts` | Doctors, OPD departments, booking and the queue |
+| `lib/offers.ts` | What donors have available, and the history on each profile |
 | `lib/account.ts` | Email links, password reset, the first admin, account deletion |
 | `lib/mail.ts` | Sending email, including alerts |
 | `lib/daily.ts` | Reminders, and closing old requests |
@@ -164,6 +170,7 @@ National rules differ. The hospital always makes the final medical decision.
 ## Security and privacy
 
 - The public never sees a patient's name, a note or a private phone number. A family sees a donor's first name only.
+- What a patient received is seen only by the family and by the hospital that treated them.
 - Emails never name a patient, a doctor or a department.
 - Each hospital sees only its own patients and donors, and loses sight of them at once if it is suspended.
 - Guesses at passwords and organ card codes are limited. Sessions and email links are stored only as hashes.

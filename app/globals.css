@@ -36,6 +36,7 @@ small { font-size: .85rem; color: var(--soft); }
 .top nav { display: flex; align-items: center; gap: clamp(.8rem, 3vw, 1.6rem); }
 .top nav a:not(.btn) { text-decoration: none; font-weight: 550; }
 .top nav a:not(.btn):hover { text-decoration: underline; }
+@media (max-width: 640px) { .top nav .wide-only { display: none; } }
 .logo { font-weight: 800; font-stretch: 118%; font-size: 1.25rem; text-decoration: none; white-space: nowrap; }
 .badge { background: var(--alarm); color: #fff; border-radius: 99px; font-size: .75rem; padding: .1rem .45rem; margin-left: .35rem; }
 main { display: grid; gap: 3.5rem; padding-block: 1.5rem 4rem; min-height: 72vh; align-content: start; }

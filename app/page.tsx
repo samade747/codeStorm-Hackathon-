@@ -42,7 +42,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ g
       </section>
 
       <section id="needs">
-        <h2>Who can you help today?</h2>
+        <div className="between"><h2>Who can you help today?</h2><Link href="/available">See what donors have available</Link></div>
         {options.length > 0 && <form method="get" action="/#needs" className="country">
           {kind && <input type="hidden" name="kind" value={kind} />}
           {group && <input type="hidden" name="group" value={group} />}

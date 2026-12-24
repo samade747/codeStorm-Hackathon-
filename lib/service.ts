@@ -599,8 +599,21 @@ export async function acceptRequest(db: DB, donorId: number, requestId: number, 
 
     const visit = visitFields(f, r);
 
-    await q.query(`insert into pledges (request_id, donor_id, kind, quantity, code, visit_on, visit_part) values ($1,$2,$3,$4,$5,$6,$7)`,
-      [requestId, donorId, r.kind, quantity, newCode(), visit.on, visit.part]);
+    // "0" or nothing means that it does not come from the donor's list.
+    let offer: number | null = null;
+    if (Number(f.offer_id)) {
+      const o = first(await q.query<{ id: number; quantity: number; currency: string }>(
+        `select id, quantity, currency from offers where id = $1 and donor_id = $2 and kind = $3`, [whole(f.offer_id, "Your list", 1, 2 ** 31 - 1), donorId, r.kind]));
+      if (!o) throw new UserError("That is no longer on your list.");
+      // An amount in another currency cannot be compared, so the donor updates it themselves.
+      if (r.kind !== "funds" || o.currency === r.currency) {
+        if (quantity > o.quantity) throw new UserError(`Your list has only ${amount(r, o.quantity)} left of this.`);
+        offer = o.id;
+      }
+    }
+
+    await q.query(`insert into pledges (request_id, donor_id, kind, quantity, code, visit_on, visit_part, offer_id) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [requestId, donorId, r.kind, quantity, newCode(), visit.on, visit.part, offer]);
     await notify(q, [...new Set([r.requester_id, r.hospital_id])], requestId, "update",
       `A donor offered ${amount(r, quantity)} for ${r.patient_name}.`);
   });
@@ -676,6 +689,7 @@ export async function checkInDonor(
     await log(q, hospitalId, `${outcome === "donated" ? "recorded" : "refused"} a donation for request ${r.id}`);
 
     if (outcome === "donated") {
+      await q.query(`update offers set quantity = greatest(0, quantity - $2) where id = (select offer_id from pledges where code = $1)`, [code, quantity]);
       if (blood) {
         const column = r.kind === "blood" ? "last_donation" : "last_apheresis";
         await q.query(`update donors set ${column} = $2 where user_id = $1`, [p.donor_id, today()]);

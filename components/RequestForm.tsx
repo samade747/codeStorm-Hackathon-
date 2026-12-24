@@ -7,8 +7,8 @@ import { isBloodKind, KIND, KINDS, TRANSPLANTS, type Kind } from "@/lib/kinds";
 import { ActionForm } from "./ActionForm";
 import { Field, Select } from "./fields";
 
-export function RequestForm({ own, patient, hospitals, min, max }: { own: boolean; patient?: string; hospitals: [number, string][]; min: string; max: string }) {
-  const [kind, setKind] = useState<Kind>("blood");
+export function RequestForm({ own, initial, patient, hospitals, min, max }: { own: boolean; initial?: Kind; patient?: string; hospitals: [number, string][]; min: string; max: string }) {
+  const [kind, setKind] = useState<Kind>(initial ?? "blood");
   const blood = isBloodKind(kind);
   const organ = kind === "organ";
   return (

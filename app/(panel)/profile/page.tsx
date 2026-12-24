@@ -1,6 +1,9 @@
+import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
 import { DonorFields } from "@/components/DonorFields";
 import { Field, Select } from "@/components/fields";
+import { OfferForm } from "@/components/OfferForm";
+import { GivenRows, OfferRows, ReceivedRows } from "@/components/Profile";
 import { GroupMark } from "@/components/Label";
 import { requireUser } from "@/lib/auth";
 import { today } from "@/lib/blood";
@@ -8,6 +11,7 @@ import { getDb } from "@/lib/db";
 import { plural, ROLE, showDate } from "@/lib/format";
 import { mailOn } from "@/lib/mail";
 import { countryName, countryOptions, currencyOptions, zoneOptions } from "@/lib/places";
+import { givenBy, offersOf, receivedBy } from "@/lib/offers";
 import type { Donor } from "@/lib/service";
 import { changeLoginAction, deleteAccountAction, emailAlertsAction, profileAction, ownStaffPasswordAction, resendConfirmationAction } from "@/app/actions";
 
@@ -32,6 +36,9 @@ export default async function Profile() {
   const hospital = user.role === "hospital"
     ? (await db.query<Hospital>(`select * from hospitals where user_id = $1`, [user.id]))[0] : undefined;
 
+  const [offers, given, received] = await Promise.all([
+    donor ? offersOf(db, user.id) : [], donor ? givenBy(db, user.id) : [], donor || user.role === "requester" ? receivedBy(db, user.id) : []]);
+
   const facts = [
     ROLE[user.role],
     user.role !== "admin" && `${user.city}, ${countryName(user.country)}`,
@@ -49,6 +56,29 @@ export default async function Profile() {
           <p className="muted">{facts.join(" · ")}</p>
         </div>
       </header>
+
+      {donor && (
+        <section id="available">
+          <h2>What you have available</h2>
+          {offers.length ? <OfferRows offers={offers} own /> : <p className="empty">List what you can give, such as money, X-rays, an MRI scan for 2 people or the rent for 50 hospital beds. Hospitals can then ask you for it.</p>}
+          <details open={!offers.length}>
+            <summary>Add something you can give</summary>
+            <OfferForm key={offers.length} currencies={currencyOptions()} />
+          </details>
+        </section>
+      )}
+      {donor && (
+        <section>
+          <h2>What you gave</h2>
+          {given.length ? <GivenRows given={given} own /> : <p className="empty">Donations that a hospital records appear here. <Link href="/dashboard/help">See who you can help</Link></p>}
+        </section>
+      )}
+      {(user.role === "requester" || received.length > 0) && (
+        <section>
+          <h2>What your patients received</h2>
+          {received.length ? <ReceivedRows received={received} /> : <p className="empty">Help that a hospital receives for your patients appears here. <Link href="/requests/new">Ask for help</Link></p>}
+        </section>
+      )}
 
       <section className="panel">
         <h2>Your details</h2>

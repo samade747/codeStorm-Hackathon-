@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { acceptAction, alertMoreAction, changeVisitAction, closeRequestAction, issueStockAction, rejectRequestAction, verifyRequestAction, withdrawAction } from "@/app/actions";
+import { acceptAction, alertMoreAction, askDonorAction, changeVisitAction, closeRequestAction, issueStockAction, rejectRequestAction, verifyRequestAction, withdrawAction } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
 import { Field, Select } from "@/components/fields";
 import { labelClass, LabelFace, RowMark } from "@/components/Label";
@@ -10,6 +10,7 @@ import { getDb } from "@/lib/db";
 import { dueText, plural, showDate, showVisit } from "@/lib/format";
 import { amount, isBloodKind, KIND, summary, type Kind } from "@/lib/kinds";
 import { withNext } from "@/lib/next";
+import { offersFor, offersOf } from "@/lib/offers";
 import { countryName } from "@/lib/places";
 import { mailOn } from "@/lib/mail";
 import { fullRequest, pledgesFor, stockOf, type FullRequest, type PledgeRow } from "@/lib/queries";
@@ -61,7 +62,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
         <dl className="facts">
           <div><dt>Patient</dt><dd>{r.patient_name}</dd></div>
           {r.note && <div><dt>Note</dt><dd>{r.note}</dd></div>}
-          {isHospital && !isOwner && <div><dt>Asked by</dt><dd>{r.requester}, <a href={`tel:${r.requester_phone}`}>{r.requester_phone}</a></dd></div>}
+          {isHospital && !isOwner && <div><dt>Asked by</dt><dd><Link href={`/people/${r.requester_id}`}>{r.requester}</Link>, <a href={`tel:${r.requester_phone}`}>{r.requester_phone}</a></dd></div>}
           {r.reject_reason && <div><dt>Reason</dt><dd>{r.reject_reason}</dd></div>}
         </dl>
       )}
@@ -158,12 +159,15 @@ async function DonorPanel({ r, user, live }: { r: FullRequest; user: User | null
     return null;
   }
 
+  const listed = (await offersOf(db, user.id)).filter((o) => o.kind === kind && (kind !== "funds" || o.currency === r.currency));
   return (
     <section className="panel">
       <h2>You can help this patient</h2>
       <ActionForm action={acceptAction}>
         <input type="hidden" name="id" value={r.id} />
         {KIND[kind].quantity && <Field label={kind === "funds" ? `Amount in ${r.currency}` : KIND[kind].quantity} name="quantity" type="number" min={1} max={left} hint={`Up to ${amount(r, left)} still needed`} />}
+        {listed.length > 0 && <Select label="Take it from your list" name="offer_id" defaultValue={listed[0].id}
+          options={[...listed.map((o): [number, string] => [o.id, `${o.item || KIND[o.kind].title}, ${amount(o, o.quantity)}`]), [0, "Not from my list"]]} hint="Your list goes down when the hospital receives it" />}
         <VisitFields r={r} />
         <label className="check">
           <input type="checkbox" name="agree" required />
@@ -182,6 +186,8 @@ const PROMISE: Partial<Record<Kind, string>> = {
   funds: "I will pay at the hospital's own cash desk and ask for a receipt. Qatra never collects money.",
   medicine: "The packs are sealed, in date and were stored correctly. The hospital pharmacy may refuse them.",
   equipment: "It works, it is clean, and I give it free of charge.",
+  tests: "I will pay for the test at the hospital's own desk and ask for a receipt. Qatra never collects money.",
+  beds: "I will pay the bed rent at the hospital's own cash desk and ask for a receipt. Qatra never collects money.",
   milk: "I am healthy and do not smoke. I understand that the hospital's milk bank will screen me and test the milk before any baby receives it.",
   volunteer: "I will report to the hospital desk first, follow staff instructions and stay away if I feel ill.",
 };
@@ -239,7 +245,7 @@ function Donors({ r, pledges, showContact }: { r: FullRequest; pledges: PledgeRo
           <li key={p.id}>
             <RowMark r={{ kind: p.kind, blood_group: isBloodKind(p.kind) ? p.blood_group : null }} />
             <span className="grow">
-              {showContact ? p.name : p.name.split(" ")[0]}
+              {showContact ? <Link href={`/people/${p.donor_id}`}>{p.name}</Link> : p.name.split(" ")[0]}
               {showContact && p.status === "pledged" && <>, <a href={`tel:${p.phone}`}>{p.phone}</a></>}
               {p.status === "pledged" && <small>{showVisit(p)}</small>}
             </span>
@@ -254,6 +260,7 @@ function Donors({ r, pledges, showContact }: { r: FullRequest; pledges: PledgeRo
 
 async function Supply({ r, live }: { r: FullRequest; live: boolean }) {
   const waiting = live ? await waitingDonors(await getDb(), r) : 0;
+  const offers = live && !isBloodKind(r.kind) ? await offersFor(await getDb(), r) : [];
   const stock = r.kind === "blood" ? await stockOf(r.hospital_id) : {};
   // Exact group first, O- last.
   const usable = r.kind !== "blood" ? [] : donorsFor(r.blood_group!).filter((g) => stock[g]).reverse()
@@ -268,6 +275,23 @@ async function Supply({ r, live }: { r: FullRequest; live: boolean }) {
           <button className="btn">Alert {waiting === 1 ? "this donor" : waiting > CALL_AT_ONCE ? `the next ${CALL_AT_ONCE}` : "them too"}</button>
         </ActionForm>
       ) : <p>Every suitable donor in {r.city} has been alerted.</p>)}
+      {offers.length > 0 && (
+        <>
+          <h3>Donors who have this available</h3>
+          <ul className="rows">{offers.map((o) => (
+            <li key={o.id}>
+              <Link className="grow" href={`/people/${o.donor_id}`}><strong>{o.item || KIND[o.kind].title}</strong><small>{o.name}, {o.city}</small></Link>
+              <span className="num">{amount(o, o.quantity)}</span>
+              {o.asked ? <span className="tag">Asked</span> : (
+                <ActionForm action={askDonorAction}>
+                  <input type="hidden" name="id" value={r.id} />
+                  <button className="btn btn-ghost btn-small" name="offer" value={o.id}>Ask<span className="sr"> {o.name}</span></button>
+                </ActionForm>
+              )}
+            </li>
+          ))}</ul>
+        </>
+      )}
       {usable.length > 0 ? (
         <ActionForm action={issueStockAction} className="inline">
           <input type="hidden" name="id" value={r.id} />

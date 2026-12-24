@@ -3,13 +3,14 @@ import { addDays, today, type Group } from "./blood";
 import type { DB } from "./db";
 import { hashPassword } from "./password";
 import type { Kind } from "./kinds";
+import { addOffer, offersOf } from "./offers";
 import { addWalkIn, book, findDoctors, openTimes, saveOpd } from "./opd";
 import { acceptRequest, checkInDonor, createRequest, saveOrganCard, setStock, verifyRequest, type User } from "./service";
 
 export const DEMO_PASSWORD = "demo1234";
 export const DEMO_ACCOUNTS = [
   { email: "donor@qatra.example", label: "Donor", who: "Ayesha, O+" },
-  { email: "giver@qatra.example", label: "Supporter", who: "Farhan, money and equipment" },
+  { email: "giver@qatra.example", label: "Supporter", who: "Farhan, money, scans and beds" },
   { email: "patient@qatra.example", label: "Patient family", who: "Bilal, for his father" },
   { email: "hospital@qatra.example", label: "Hospital desk", who: "Seaview Teaching Hospital" },
   { email: "staff@qatra.example", label: "Hospital staff", who: "Nurse Rabia, Seaview" },
@@ -58,6 +59,9 @@ export async function prepareDemo(db: DB) {
      where u.id = r.requester_id and u.email like $2 and r.status in ('open', 'pending') and r.needed_by < $1::date`,
     [today(), `%${DEMO_DOMAIN}`],
   );
+  const whole = (work: (db: DB) => Promise<void>) => db.tx((q) => work({ query: q.query, tx: (fn) => fn(q), close: async () => {} }));
+  // A visitor may have renamed or removed someone, and the site must still open.
+  await whole(seedOffers).catch((e: Error) => console.error("Demo offers not added:", e.message));
   await refreshVisits(db).catch((e: Error) => console.error("Demo queue not refreshed:", e.message));
 }
 
@@ -85,7 +89,35 @@ export async function seedIfEmpty(db: DB): Promise<boolean> {
   return true;
 }
 
+type Ask = { patient: string; kind?: Kind; what?: string; group?: Group; n: number; urgency: string; days: number; note?: string };
+
+/** Short ways to play a request through from start to finish. */
+function stories(db: DB) {
+  const ask = (by: User, at: User, { patient, kind = "blood", what, group, n: units, urgency, days, note }: Ask) =>
+    createRequest(db, by, {
+      hospital_id: at.id, patient_name: patient, kind, blood_group: group, units, urgency, note,
+      needed_by: addDays(today(), days), [kind === "organ" ? "organ" : "item"]: what,
+    });
+  const accept = (who: User, id: number, quantity?: number, offer_id?: number) => acceptRequest(db, who.id, id, { agree: "on", quantity, offer_id, visit_on: today(), visit_part: "afternoon" });
+  const receive = async (at: User, who: User, id: number) => {
+    const [p] = await db.query<{ code: string }>(`select code from pledges where donor_id = $1 and request_id = $2`, [who.id, id]);
+    await checkInDonor(db, at.id, p.code, "donated");
+  };
+  const done = async (by: User, at: User, who: User, daysAgo: number, wanted: Ask, offer?: number) => {
+    const id = await ask(by, at, wanted);
+    await verifyRequest(db, at.id, id);
+    const last = (await db.query<{ last_donation: string | null }>(`select last_donation from donors where user_id = $1`, [who.id]))[0].last_donation;
+    await accept(who, id, wanted.group ? undefined : wanted.n, offer);
+    await receive(at, who, id);
+    await db.query(`update requests set created_at = now() - make_interval(days => $2 + 1) where id = $1`, [id, daysAgo]);
+    await db.query(`update pledges set created_at = now() - make_interval(days => $2), closed_at = now() - make_interval(days => $2) where request_id = $1`, [id, daysAgo]);
+    await db.query(`update donors set last_donation = $2 where user_id = $1`, [who.id, last]);
+  };
+  return { ask, accept, receive, done };
+}
+
 async function seed(db: DB) {
+  const { ask, accept, receive, done } = stories(db);
   const hash = await hashPassword(DEMO_PASSWORD);
   let n = 0;
   const user = async (role: string, name: string, city: keyof typeof PLACES, email = ""): Promise<User> => {
@@ -139,45 +171,24 @@ async function seed(db: DB) {
   for (const [g, units] of Object.entries(levels)) await setStock(db, seaview.id, g, units);
 
   const farhan = await user("donor", "Farhan Malik", "Karachi", "giver@qatra.example");
-  await db.query(`insert into donors (user_id, gives) values ($1, $2)`, [farhan.id, ["funds", "medicine", "equipment", "volunteer"]]);
+  await db.query(`insert into donors (user_id, gives) values ($1, $2)`, [farhan.id, ["funds", "medicine", "equipment", "tests", "beds", "volunteer"]]);
   await saveOrganCard(db, donors[0].id, { organs: ["Kidney", "Corneas"], kin_name: "Adnan Khan (brother)", kin_phone: "+92 555 0199", adult: "on" });
 
-  type Ask = { patient: string; kind?: Kind; what?: string; group?: Group; n: number; urgency: string; days: number; note?: string };
-  const ask = (by: User, at: User, { patient, kind = "blood", what, group, n: units, urgency, days, note }: Ask) =>
-    createRequest(db, by, {
-      hospital_id: at.id, patient_name: patient, kind, blood_group: group, units, urgency, note,
-      needed_by: addDays(today(), days), [kind === "organ" ? "organ" : "item"]: what,
-    });
-  const accept = (who: User, id: number, quantity?: number) => acceptRequest(db, who.id, id, { agree: "on", quantity, visit_on: today(), visit_part: "afternoon" });
-  const receive = async (who: User, id: number) => {
-    const [p] = await db.query<{ code: string }>(`select code from pledges where donor_id = $1 and request_id = $2`, [who.id, id]);
-    await checkInDonor(db, seaview.id, p.code, "donated");
-  };
 
   // Finished stories, so that donations, certificates and records are not empty.
-  const done = async (who: User, daysAgo: number, wanted: Ask) => {
-    const id = await ask(bilal, seaview, wanted);
-    await verifyRequest(db, seaview.id, id);
-    const last = (await db.query<{ last_donation: string | null }>(`select last_donation from donors where user_id = $1`, [who.id]))[0].last_donation;
-    await accept(who, id, wanted.group ? undefined : wanted.n);
-    await receive(who, id);
-    await db.query(`update requests set created_at = now() - make_interval(days => $2 + 1) where id = $1`, [id, daysAgo]);
-    await db.query(`update pledges set created_at = now() - make_interval(days => $2), closed_at = now() - make_interval(days => $2) where request_id = $1`, [id, daysAgo]);
-    await db.query(`update donors set last_donation = $2 where user_id = $1`, [who.id, last]);
-  };
-  await done(donors[0], 150, { patient: "Khadija Bibi", group: "O+", n: 1, urgency: "urgent", days: 2 });
-  await done(donors[9], 300, { patient: "Rashid Ahmed", group: "O-", n: 1, urgency: "critical", days: 1 });
-  await done(farhan, 12, { patient: "Rashid Ahmed", kind: "equipment", what: "Folding wheelchair", n: 1, urgency: "planned", days: 5 });
+  await done(bilal, seaview, donors[0], 150, { patient: "Khadija Bibi", group: "O+", n: 1, urgency: "urgent", days: 2 });
+  await done(bilal, seaview, donors[9], 300, { patient: "Rashid Ahmed", group: "O-", n: 1, urgency: "critical", days: 1 });
+  await done(bilal, seaview, farhan, 12, { patient: "Rashid Ahmed", kind: "equipment", what: "Folding wheelchair", n: 1, urgency: "planned", days: 5 });
 
   const father = await ask(bilal, seaview, { patient: "Rashid Ahmed", group: "B+", n: 3, urgency: "critical", days: 1, note: "Surgery ward, bed 14." });
   await verifyRequest(db, seaview.id, father);
   await accept(donors[3], father);
-  await receive(donors[3], father);
+  await receive(seaview, donors[3], father);
   await accept(donors[7], father);
 
   const dialysis = await ask(seaview, seaview, { patient: "Naseem Akhtar", kind: "funds", what: "Ten dialysis sessions", n: 60000, urgency: "urgent", days: 9 });
   await accept(farhan, dialysis, 15000);
-  await receive(farhan, dialysis);
+  await receive(seaview, farhan, dialysis);
 
   await ask(seaview, seaview, { patient: "Dengue ward", kind: "platelets", group: "O+", n: 4, urgency: "critical", days: 1 });
   await ask(seaview, seaview, { patient: "Maternity ward", group: "O-", n: 2, urgency: "urgent", days: 2 });
@@ -192,4 +203,29 @@ async function seed(db: DB) {
   await ask(acacia, acacia, { patient: "Outpatients", kind: "volunteer", what: "Swahili sign language interpreting", n: 12, urgency: "planned", days: 10 });
   await ask(bilal, seaview, { patient: "Khadija Bibi", group: "O+", n: 2, urgency: "urgent", days: 3, note: "Planned caesarean on the third floor." });
   await ask(bilal, seaview, { patient: "Rashid Ahmed", kind: "organ", what: "Kidney", group: "B+", n: 1, urgency: "urgent", days: 0 });
+}
+
+/** What donors have available. Added on its own, so that a demo made before this existed gets it too. */
+async function seedOffers(db: DB) {
+  if ((await db.query(`select 1 from offers limit 1`)).length) return;
+  const { ask, done } = stories(db);
+  const named = async (name: string) => (await db.query<User>(`select * from users where name = $1 and email like $2`, [name, `%${DEMO_DOMAIN}`]))[0];
+  const has = async (name: string, kind: Kind, item: string, quantity: number, currency?: string) =>
+    addOffer(db, (await named(name)).id, { kind, item, quantity, currency, free: "on" });
+  await has("Farhan Malik", "funds", "Treatment for children", 200000, "PKR");
+  await has("Farhan Malik", "beds", "Rent for general ward beds, one week", 50);
+  await has("Farhan Malik", "tests", "Chest X-ray", 30);
+  await has("Farhan Malik", "tests", "MRI scan", 3);
+  await has("Ayesha Khan", "medicine", "Paracetamol drip, 1 g", 20);
+  await has("Fatima Noor", "equipment", "Oxygen concentrator", 2);
+  await has("Grace Turner", "funds", "Travel for cancer patients", 1500, "GBP");
+  await has("Tom Fletcher", "equipment", "Folding wheelchair", 4);
+  await has("David Otieno", "beds", "Rent for maternity beds, three nights", 10);
+  await has("Wanjiru Kamau", "volunteer", "Driving patients home", 40);
+
+  const [seaview, bilal, farhan] = [await named("Seaview Teaching Hospital"), await named("Bilal Ahmed"), await named("Farhan Malik")];
+  const mri = (await offersOf(db, farhan.id)).find((o) => o.item === "MRI scan")!;
+  await done(bilal, seaview, farhan, 30, { patient: "Khadija Bibi", kind: "tests", what: "MRI scan of the knee", n: 1, urgency: "planned", days: 6 }, mri.id);
+  await ask(seaview, seaview, { patient: "General ward", kind: "beds", what: "General ward beds for poor families, one week", n: 30, urgency: "planned", days: 12 });
+  await ask(seaview, seaview, { patient: "Neurology", kind: "tests", what: "MRI scan of the brain", n: 2, urgency: "urgent", days: 4 });
 }

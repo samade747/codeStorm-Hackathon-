@@ -6,6 +6,7 @@ export const TOUR: { title: string; as?: string; steps: [path: string, name: str
       ["/", "Open requests", "Filter what patients need by type and blood group"],
       ["/hospitals", "Hospitals and clinics", "Find an OPD by city, see its days and fee"],
       ["/doctors", "Doctors", "Search by name, speciality or city, and see free times"],
+      ["/available", "Available help", "Money, scans, bed rent and equipment that donors have ready"],
       ["/register", "Sign up", "As a donor, a patient's family or a hospital"],
     ],
   },
@@ -13,6 +14,7 @@ export const TOUR: { title: string; as?: string; steps: [path: string, name: str
     title: "Donor: Ayesha, O+",
     as: "donor@qatra.example",
     steps: [
+      ["/profile", "Profile", "What she has available and what she gave"],
       ["/dashboard", "Dashboard", "When you can give again, and pausing alerts"],
       ["/dashboard/help", "Patients to help", "Only the needs you can safely meet. Accept one to get a code"],
       ["/dashboard/donations", "Donations", "Your past donation, with a certificate to print"],
@@ -21,9 +23,10 @@ export const TOUR: { title: string; as?: string; steps: [path: string, name: str
     ],
   },
   {
-    title: "Supporter: Farhan, money and equipment",
+    title: "Supporter: Farhan, money, scans and beds",
     as: "giver@qatra.example",
     steps: [
+      ["/profile", "Profile", "Money, X-rays, MRI for 2 people, rent for 50 beds, and what he gave"],
       ["/dashboard/help", "Patients to help", "Money, medicine, equipment and time instead of blood"],
       ["/dashboard/donations", "Donations", "What has been given so far"],
     ],
@@ -32,6 +35,7 @@ export const TOUR: { title: string; as?: string; steps: [path: string, name: str
     title: "Patient's family: Bilal",
     as: "patient@qatra.example",
     steps: [
+      ["/profile", "Profile", "What his patients received"],
       ["/dashboard/requests", "Your requests", "One waiting for the hospital, one half met, one complete"],
       ["/requests/new", "Ask for help", "Blood, money, medicine, equipment, milk, time or an organ"],
       ["/dashboard/appointments", "Appointments", "Move or cancel a booking, or add it to a calendar"],
@@ -44,7 +48,7 @@ export const TOUR: { title: string; as?: string; steps: [path: string, name: str
     as: "hospital@qatra.example",
     steps: [
       ["/dashboard", "Desk", "Enter a donor's code and record the donation"],
-      ["/dashboard/requests", "Requests", "Confirm or reject a family's request, and alert more donors"],
+      ["/dashboard/requests", "Requests", "Confirm or reject a request, and ask donors who have what it needs"],
       ["/dashboard/opd", "Doctors and OPD", "Add a doctor, open a queue, call patients, add walk-ins"],
       ["/dashboard/donations", "Donations", "Who is coming today and what was given"],
       ["/dashboard/stock", "Blood stock", "Your units, and hospitals that can spare some"],

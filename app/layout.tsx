@@ -34,6 +34,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
               </>
             ) : (
               <>
+                <Link href="/available" className="wide-only">Available help</Link>
                 <Link href="/hospitals">Hospitals</Link>
                 <Link href="/login">Log in</Link>
                 <Link href="/register" className="btn btn-small">Sign up</Link>

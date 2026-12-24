@@ -3,11 +3,12 @@ import { RequestForm } from "@/components/RequestForm";
 import { requireUser } from "@/lib/auth";
 import { addDays, today } from "@/lib/blood";
 import { getDb } from "@/lib/db";
+import { isKind } from "@/lib/kinds";
 import { countryName } from "@/lib/places";
 
 export const metadata = { title: "Ask for help" };
 
-export default async function NewRequest({ searchParams }: { searchParams: Promise<{ appointment?: string }> }) {
+export default async function NewRequest({ searchParams }: { searchParams: Promise<{ appointment?: string; kind?: string }> }) {
   const user = await requireUser();
   if (user.role === "admin") redirect("/dashboard");
   const own = user.role === "hospital";
@@ -16,7 +17,7 @@ export default async function NewRequest({ searchParams }: { searchParams: Promi
      where h.status = 'verified' order by (u.country = $1) desc, (lower(u.city) = lower($2)) desc, u.country, u.city, u.name`, [user.country, user.city],
   );
   // Opened from an OPD queue: the patient's name comes from the booking, not from the address.
-  const { appointment } = await searchParams;
+  const { appointment, kind } = await searchParams;
   const [booked] = own && typeof appointment === "string" && /^\d{1,9}$/.test(appointment) ? await (await getDb()).query<{ patient_name: string }>(
     `select a.patient_name from appointments a join opds o on o.id = a.opd_id where a.id = $1 and o.hospital_id = $2`, [Number(appointment), user.id]) : [];
   return (
@@ -27,7 +28,7 @@ export default async function NewRequest({ searchParams }: { searchParams: Promi
         : "The hospital confirms your request first. Then we alert donors."}</p>
       {!own && !hospitals.length ? (
         <p className="empty">No hospital or clinic has joined Qatra yet, so there is nobody to confirm a request. Ask yours to sign up here. In an emergency, go to the nearest hospital.</p>
-      ) : <RequestForm own={own} patient={booked?.patient_name} hospitals={hospitals.map((h) => [h.id, `${h.name}, ${h.city}, ${countryName(h.country)}`])} min={today()} max={addDays(today(), 90)} />}
+      ) : <RequestForm own={own} initial={isKind(kind) ? kind : undefined} patient={booked?.patient_name} hospitals={hospitals.map((h) => [h.id, `${h.name}, ${h.city}, ${countryName(h.country)}`])} min={today()} max={addDays(today(), 90)} />}
     </div>
   );
 }

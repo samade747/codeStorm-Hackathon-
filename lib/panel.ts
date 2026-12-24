@@ -15,6 +15,7 @@ export function menu(role: Role, ready: boolean, staff: boolean): [string, strin
     ...(ready ? VIEWS[role].filter(([path]) => !staff || path !== "staff").map(([path, name]): [string, string] => [`/dashboard/${path}`, name]) : []),
     ...(ready && role !== "admin" ? [["/requests/new", "Ask for help"] as [string, string]] : []),
     ...(role !== "admin" && role !== "hospital" ? [["/doctors", "Find a doctor"], ["/hospitals", "Hospitals and clinics"]] as [string, string][] : []),
+    ["/available", "Available help"],
     ["/notifications", "Alerts"],
     ["/profile", "Profile"],
   ];

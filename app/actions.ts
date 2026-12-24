@@ -14,6 +14,7 @@ import { DEMO_ACCOUNTS, DEMO_PASSWORD, isDemoAccount } from "@/lib/seed";
 import { TOUR } from "@/lib/tour";
 import { safeNext, withNext } from "@/lib/next";
 import * as opd from "@/lib/opd";
+import * as offers from "@/lib/offers";
 import * as service from "@/lib/service";
 
 export type FormState = { error?: string; ok?: string };
@@ -205,6 +206,18 @@ export async function organCardAction(_: FormState, form: FormData) {
   });
 }
 
+export async function addOfferAction(_: FormState, form: FormData) {
+  return as("donor", async (db, user) => {
+    await offers.addOffer(db, user.id, fieldsOf(form));
+    return "Added. Hospitals can see it now.";
+  });
+}
+/** For the donor's own list, or for the admin on the public list. */
+export async function removeOfferAction(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  return attempt(async () => offers.removeOffer(await getDb(), user, idOf(form)));
+}
+
 // ---------- Requests ----------
 
 export async function createRequestAction(_: FormState, form: FormData): Promise<FormState> {
@@ -237,6 +250,12 @@ export async function alertMoreAction(_: FormState, form: FormData) {
   return as("hospital", async (db, user) => {
     const n = await service.alertMore(db, user.id, idOf(form));
     return `${plural(n, "more donor")} alerted.`;
+  });
+}
+export async function askDonorAction(_: FormState, form: FormData) {
+  return as("hospital", async (db, user) => {
+    await offers.askDonor(db, user.id, idOf(form), Number(form.get("offer")) || 0);
+    return "Asked. You get an alert when they answer.";
   });
 }
 export async function checkInAction(_: FormState, form: FormData) {
