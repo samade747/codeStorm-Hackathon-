@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { acceptAction, alertMoreAction, changeVisitAction, closeRequestAction, issueStockAction, rejectRequestAction, verifyRequestAction, withdrawAction } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
 import { Field, Select } from "@/components/fields";
@@ -9,7 +9,9 @@ import { canGive, donorsFor, eligibility, todayAtEarliest, todayAtLatest } from 
 import { getDb } from "@/lib/db";
 import { dueText, plural, showDate, showVisit } from "@/lib/format";
 import { amount, isBloodKind, KIND, summary, type Kind } from "@/lib/kinds";
+import { withNext } from "@/lib/next";
 import { countryName } from "@/lib/places";
+import { mailOn } from "@/lib/mail";
 import { fullRequest, pledgesFor, stockOf, type FullRequest, type PledgeRow } from "@/lib/queries";
 import { siteUrl } from "@/lib/site";
 import { asBloodDonor, isLive, waitingDonors, type Donor, VISIT_PARTS, type PledgeStatus, type User, type VisitPart } from "@/lib/service";
@@ -35,7 +37,11 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
   const isOwner = !!r && user?.id === r.requester_id;
   const insider = isHospital || isOwner;
   // Organ cases, and requests the hospital has not confirmed, look the same as a page that does not exist.
-  if (!r || (!insider && (r.kind === "organ" || r.hospital_status !== "verified" || r.status === "pending" || r.status === "rejected"))) notFound();
+  if (!r || (!insider && (r.kind === "organ" || r.hospital_status !== "verified" || r.status === "pending" || r.status === "rejected"))) {
+    // Someone who followed a link from an email may only need to log in. The answer is the same for a page that does not exist.
+    if (!user && /^\d{1,9}$/.test(id)) redirect(withNext("/login", `/requests/${id}`));
+    notFound();
+  }
 
   const live = isLive(r);
   const organ = r.kind === "organ";
@@ -45,6 +51,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="medium">
+      {user && <p><Link href="/dashboard">Back to your dashboard</Link></p>}
       <h1 className="sr">{summary(r)} at {r.hospital}</h1>
       <p className={`status status-${r.status}`}>{status}</p>
       <div className={labelClass(r, "lg")}><LabelFace r={r} size="lg" where={`${r.address}, ${r.city}, ${countryName(r.country)}`} /></div>
@@ -58,6 +65,13 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
         </dl>
       )}
 
+      {isOwner && !isHospital && r.status === "pending" && (
+        <section className="panel">
+          <h2>Sent to {r.hospital}</h2>
+          <p>Staff will check it against their records. {organ ? "Then the transplant team contacts you." : "As soon as they confirm it, we alert donors nearby."} You will get an alert here{mailOn() && " and by email"}.</p>
+          <p>If it is critical, call them now: <a href={`tel:${r.hospital_phone}`}>{r.hospital_phone}</a></p>
+        </section>
+      )}
       {isHospital && r.status === "pending" && <Review id={r.id} organ={organ} />}
       {organ && live && (
         <section className="panel">
@@ -114,7 +128,7 @@ async function DonorPanel({ r, user, live }: { r: FullRequest; user: User | null
       <p>{groups
         ? `Donors with ${groups} can give ${product} to this patient.`
         : "You give it directly to the hospital, which records it for the patient."}</p>
-      <div className="row"><Link href="/register?role=donor" className="btn">Become a donor</Link><Link href="/login" className="btn btn-ghost">Log in</Link></div>
+      <div className="row"><Link href={withNext("/register?role=donor", `/requests/${r.id}`)} className="btn">Become a donor</Link><Link href={withNext("/login", `/requests/${r.id}`)} className="btn btn-ghost">Log in</Link></div>
     </section>
   ) : null;
   if (user.role !== "donor") return null;

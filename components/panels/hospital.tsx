@@ -10,21 +10,23 @@ import { clock } from "@/lib/opd";
 import { showDate, showVisit } from "@/lib/format";
 import { amount, isBloodKind, KIND, summary } from "@/lib/kinds";
 import { activityOf, donorsAt, hospitalStatus, requestsBy, staffOf, stockElsewhere, stockOf } from "@/lib/queries";
-import { findVisit, type DeskVisit, type User } from "@/lib/service";
+import { mailOn } from "@/lib/mail";
+import type { SessionUser } from "@/lib/auth";
+import { findVisit, visitFinished, type DeskVisit, type User } from "@/lib/service";
 import { ActivityRows, LatestAlerts, RequestRows, Tiles } from "./shared";
 
 /** A group with fewer units than this is marked low. */
 const LOW = 5;
 const MONTH = 30 * 86400_000;
 
-export async function HospitalHome({ user, code }: { user: User; code?: string }) {
+export async function HospitalHome({ user, code }: { user: SessionUser; code?: string }) {
   const status = await hospitalStatus(user.id);
   if (status !== "verified") return (
     <>
       <h1>{user.name}</h1>
       <p className="empty">{status === "pending"
-        ? "An admin is checking your licence number. Your desk opens as soon as they approve it."
-        : "Your hospital could not be verified. Contact the Qatra team."}</p>
+        ? `${mailOn() && !user.confirmed ? "First open the link we emailed you. Then an" : "An"} admin checks your licence number. Your desk opens as soon as they approve it.`
+        : "We could not verify you. Contact the Qatra team."}</p>
       <LatestAlerts userId={user.id} />
     </>
   );
@@ -34,12 +36,14 @@ export async function HospitalHome({ user, code }: { user: User; code?: string }
     `select count(*)::int received from pledges p join requests r on r.id = p.request_id
      where r.hospital_id = $1 and p.status = 'donated' and p.closed_at >= $2`, [user.id, new Date(Date.now() - MONTH)]);
   const stock = await stockOf(user.id);
-  const low = GROUPS.filter((g) => (stock[g] ?? 0) < LOW).length;
+  const counted = GROUPS.filter((g) => stock[g] !== undefined);
+  const low = counted.filter((g) => stock[g]! < LOW).length;
   const [opd] = await (await getDb()).query<{ day_zone: string; opds: number }>(
     `select h.time_zone day_zone, (select count(*) from opds o where o.hospital_id = h.user_id and o.active)::int opds from hospitals h where h.user_id = $1`, [user.id]);
   const [{ waiting }] = await (await getDb()).query<{ waiting: number }>(
     `select count(*)::int waiting from appointments a join opds o on o.id = a.opd_id where o.hospital_id = $1 and a.day = $2 and a.status = 'booked'`, [user.id, clock(opd.day_zone).day]);
   const visit = code ? await findVisit(await getDb(), user.id, code) : undefined;
+  const finished = !!code && !visit && (await visitFinished(await getDb(), user.id, code));
 
   return (
     <>
@@ -52,18 +56,18 @@ export async function HospitalHome({ user, code }: { user: User; code?: string }
         { label: "Requests to confirm", value: pending.length, href: "/dashboard/requests", alarm: pending.length > 0 },
         { label: "Donors on the way", value: coming.length, href: "/dashboard/donations" },
         { label: "Donations in 30 days", value: n.received, href: "/dashboard/donations" },
-        { label: "Blood groups low", value: low, href: "/dashboard/stock", alarm: low > 0 },
+        { label: "Blood groups low", value: counted.length ? low : "Not set", href: "/dashboard/stock", alarm: low > 0 },
       ]} />
 
       <section className="panel">
         <h2>Donor at the desk</h2>
         <form method="get" className="inline">
           <fieldset>
-            <Field key={code} label="Donor code" name="code" className="code-input" maxLength={8} autoComplete="off" autoCapitalize="characters" defaultValue={code} />
+            <Field key={finished ? "" : code} label="Donor code" name="code" className="code-input" maxLength={8} autoComplete="off" autoCapitalize="characters" defaultValue={finished ? "" : code} />
             <button className="btn">Find donor</button>
           </fieldset>
         </form>
-        {code && <Desk key={code} code={code} visit={visit} />}
+        {code && <Desk key={code} code={code} visit={visit} finished={finished} />}
         <details>
           <summary>Open an organ donor card</summary>
           <p className="muted">Only when the transplant process needs it. The card holder&apos;s account is told that you opened it.</p>
@@ -147,11 +151,11 @@ export async function HospitalStock({ user }: { user: User }) {
       <p className="muted">Units of red cells. Groups below {LOW} are marked low. Other verified hospitals in your country can see these numbers.</p>
       <div className="stock">
         {GROUPS.map((g) => {
-          const units = stock[g] ?? 0;
+          const units = stock[g];
           return (
-            <div key={g} className={units < LOW ? "cell low" : "cell"}>
+            <div key={g} className={units !== undefined && units < LOW ? "cell low" : "cell"}>
               <GroupMark group={g} size="sm" />
-              <b>{units}{units < LOW && <small> low</small>}</b>
+              <b>{units ?? <small>Not set</small>}{units !== undefined && units < LOW && <small> low</small>}</b>
               <ActionForm action={stockAction}>
                 <input type="hidden" name="blood_group" value={g} />
                 <input key={units} name="units" type="number" min={0} max={9999} required defaultValue={units} aria-label={`${g} units`} />
@@ -232,7 +236,7 @@ export async function HospitalStaff({ user }: { user: User }) {
 }
 
 /** Stays mounted after recording, so that staff see the confirmation. */
-function Desk({ code, visit }: { code: string; visit?: DeskVisit }) {
+function Desk({ code, visit, finished }: { code: string; visit?: DeskVisit; finished: boolean }) {
   const goods = visit && !isBloodKind(visit.kind);
   return (
     <ActionForm action={checkInAction}>
@@ -247,7 +251,7 @@ function Desk({ code, visit }: { code: string; visit?: DeskVisit }) {
             <button className="btn btn-ghost" name="outcome" value="deferred">Could not accept it</button>
           </div>
         </>
-      ) : <p>No donor is waiting under the code {code.toUpperCase()}.</p>}
+      ) : <p>{finished ? "This visit is finished. Type the next donor's code above." : `No donor is waiting under the code ${code.toUpperCase()}. Check it with the donor.`}</p>}
     </ActionForm>
   );
 }

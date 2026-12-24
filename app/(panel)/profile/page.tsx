@@ -58,7 +58,7 @@ export default async function Profile() {
         <ActionForm action={profileAction} className="stack">
           <div className="grid2">
             {!hospital && <Field label="Full name" name="name" autoComplete="name" defaultValue={user.name} />}
-            <Field label="Phone" name="phone" type="tel" autoComplete="tel" defaultValue={user.phone} hint="Include the country code" />
+            <Field label="Phone" name="phone" type="tel" autoComplete="tel" defaultValue={user.phone} hint="Start with + and the country code, such as +44 or +92" />
             {(donor || user.role === "requester") && (
               <>
                 <Select label="Country" name="country" options={countryOptions()} defaultValue={user.country} />
@@ -87,7 +87,7 @@ export default async function Profile() {
           </ActionForm>
         ) : (
           <ActionForm action={resendConfirmationAction}>
-            <p><strong>Confirm your email.</strong> Open the link we sent to {user.email}. Until then you cannot make or accept requests.</p>
+            <p><strong>Confirm your email.</strong> Open the link we sent to {user.email}. Until then you cannot ask for help, book a visit or donate.</p>
             <button className="btn btn-ghost btn-small">Send the link again</button>
           </ActionForm>
         ))}

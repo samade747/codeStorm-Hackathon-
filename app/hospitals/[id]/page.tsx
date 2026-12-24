@@ -9,6 +9,7 @@ import { opdFacts, opdTitle } from "@/components/panels/opd";
 import { currentUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { showDate } from "@/lib/format";
+import { withNext } from "@/lib/next";
 import { DAYS, openDays, opdsOf } from "@/lib/opd";
 import { countryName, FACILITY } from "@/lib/places";
 import { openRequests, placeById } from "@/lib/queries";
@@ -60,7 +61,7 @@ export default async function HospitalPage({ params }: Props) {
                     <button className="btn">Get my token</button>
                   </ActionForm>
                 </details>
-              ) : !user && <Link href="/login" className="btn btn-small">Log in to book</Link>}
+              ) : !user && <Link href={withNext("/login", `/hospitals/${p.id}`)} className="btn btn-small">Log in to book</Link>}
             </li>
           ))}</ul>
         </section>

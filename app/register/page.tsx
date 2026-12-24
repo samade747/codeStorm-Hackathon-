@@ -3,18 +3,20 @@ import { redirect } from "next/navigation";
 import { RegisterForm } from "@/components/RegisterForm";
 import { currentUser } from "@/lib/auth";
 import { today } from "@/lib/blood";
+import { safeNext, withNext } from "@/lib/next";
 import { countryOptions, currencyOptions, zoneOptions } from "@/lib/places";
 
 export const metadata = { title: "Sign up" };
 
-export default async function Register({ searchParams }: { searchParams: Promise<{ role?: string }> }) {
-  if (await currentUser()) redirect("/dashboard");
-  const { role = "donor" } = await searchParams;
+export default async function Register({ searchParams }: { searchParams: Promise<{ role?: string; next?: string }> }) {
+  const { role = "donor", next: asked } = await searchParams;
+  const next = safeNext(asked);
+  if (await currentUser()) redirect(next ?? "/dashboard");
   return (
     <div className="medium">
       <h1>Sign up</h1>
-      <RegisterForm key={role} countries={countryOptions()} currencies={currencyOptions()} zones={zoneOptions()} today={today()} initial={role} />
-      <p>Already have an account? <Link href="/login">Log in</Link></p>
+      <RegisterForm key={role} countries={countryOptions()} currencies={currencyOptions()} zones={zoneOptions()} today={today()} initial={role} next={next} />
+      <p>Already have an account? <Link href={withNext("/login", next)}>Log in</Link></p>
     </div>
   );
 }

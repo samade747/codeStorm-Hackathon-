@@ -102,6 +102,9 @@ export const hospitalStatus = cache(async (userId: number): Promise<"pending" | 
   return h.status;
 });
 
+export const hospitalType = async (userId: number): Promise<Facility> =>
+  (await (await getDb()).query<{ type: Facility }>(`select type from hospitals where user_id = $1`, [userId]))[0].type;
+
 export type HospitalPledge = Pick<PledgeRow, "id" | "name" | "phone" | "quantity" | "kind"> & {
   request_id: number; patient_name: string; item: string; currency: string; blood_group: Group | null; closed_at: Date | null;
   visit_on: string | null; visit_part: VisitPart | null;

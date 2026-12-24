@@ -14,6 +14,10 @@ export const ROLE: Record<Role, string> = { donor: "Donor", requester: "Patient 
 
 export const URGENCY: Record<Urgency, string> = { critical: "Critical", urgent: "Urgent", planned: "Planned" };
 
+/** Where an alert leads. */
+export const alertLink = (n: { request_id: number | null; kind: string }) =>
+  n.request_id ? `/requests/${n.request_id}` : n.kind === "opd" ? "/dashboard/appointments" : "/dashboard";
+
 /** The day and part of the day when a donor plans to come. */
 export const showVisit = (v: { visit_on: string | null; visit_part: string | null }) =>
   v.visit_on ? `${showDate(v.visit_on)}, ${v.visit_part}` : "Day not given";

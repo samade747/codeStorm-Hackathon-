@@ -1,8 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { AlertLink } from "@/components/AlertLink";
 import { LocalTime } from "@/components/LocalTime";
 import { RowMark } from "@/components/Label";
-import { dueText, URGENCY } from "@/lib/format";
+import { alertLink, dueText, URGENCY } from "@/lib/format";
 import { amount, count, summary } from "@/lib/kinds";
 import { alertsFor, type Activity, type OwnRequest } from "@/lib/queries";
 
@@ -40,7 +41,7 @@ export function AlertList({ alerts }: { alerts: Awaited<ReturnType<typeof alerts
     <ul className="alerts">
       {alerts.map((n) => (
         <li key={n.id} className={n.read ? "" : "unread"}>
-          <Link href={n.request_id ? `/requests/${n.request_id}` : n.kind === "opd" ? "/dashboard/appointments" : "/dashboard"}>{n.body}</Link>
+          {n.read ? <Link href={alertLink(n)}>{n.body}</Link> : <AlertLink id={n.id} href={alertLink(n)}>{n.body}</AlertLink>}
           <LocalTime at={new Date(n.created_at).toISOString()} />
         </li>
       ))}

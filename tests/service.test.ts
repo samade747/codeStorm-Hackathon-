@@ -7,6 +7,7 @@ import { prepareDemo } from "../lib/seed";
 import * as opd from "../lib/opd";
 import { runDaily } from "../lib/daily";
 import { toCsv } from "../lib/csv";
+import { safeNext, withNext } from "../lib/next";
 import * as s from "../lib/service";
 
 const OK = { agree: "on", visit_on: today(), visit_part: "morning" };
@@ -202,7 +203,7 @@ test("organ requests alert nobody and cannot be accepted", async () => {
 
 test("organ cards open by code for verified hospitals, and the holder is told", async () => {
   const d = await donor("B+");
-  const card = { organs: ["Kidney"], kin_name: "Brother", kin_phone: "0300 1234567" };
+  const card = { organs: ["Kidney"], kin_name: "Brother", kin_phone: "+92 300 1234567" };
   await fails(s.saveOrganCard(db, d, card), /18 or older/);
   await s.saveOrganCard(db, d, { ...card, adult: "on" });
   const [{ code }] = await db.query<{ code: string }>(`select code from organ_cards`);
@@ -473,4 +474,19 @@ test("dropping a weekday from an OPD cancels only the bookings on it", async () 
   await opd.saveOpd(db, hospital.id, { ...ALL_DAY, days: ALL_DAY.days.filter((d) => Number(d) !== dropped) }, o.id);
   assert.deepEqual(await db.query(`select patient_name, status from appointments order by token, patient_name`), [
     { patient_name: "A", status: "cancelled" }, { patient_name: "B", status: "booked" }]);
+});
+
+test("phone numbers for accounts need a country code", async () => {
+  assert.equal(s.worldPhone("0092 300 1234567"), "+92 300 1234567");
+  assert.equal(s.worldPhone("+44 20 7946 0000"), "+44 20 7946 0000");
+  await fails((async () => s.worldPhone("0300 1234567"))(), /country code/);
+});
+
+test("logging in returns only to pages of this site", () => {
+  assert.equal(safeNext("/requests/12"), "/requests/12");
+  assert.equal(safeNext("/hospitals/3"), "/hospitals/3");
+  for (const bad of ["https://evil.example", "//evil.example", "/\\evil.example", "/requests/1/../../x", "/requests/1\n", "/requests/1?x=//evil.example", "/logout", "", undefined, ["/requests/1"]])
+    assert.equal(safeNext(bad), undefined, String(bad));
+  assert.equal(withNext("/register?role=donor", "/requests/1"), "/register?role=donor&next=%2Frequests%2F1");
+  assert.equal(withNext("/login"), "/login");
 });

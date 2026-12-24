@@ -25,7 +25,9 @@ export default async function NewRequest({ searchParams }: { searchParams: Promi
       <p className="lead">{own
         ? "Your hospital is verified, so donors are alerted as soon as you send this."
         : "The hospital confirms your request first. Then we alert donors."}</p>
-      <RequestForm own={own} patient={booked?.patient_name} hospitals={hospitals.map((h) => [h.id, `${h.name}, ${h.city}, ${countryName(h.country)}`])} min={today()} max={addDays(today(), 90)} />
+      {!own && !hospitals.length ? (
+        <p className="empty">No hospital or clinic has joined Qatra yet, so there is nobody to confirm a request. Ask yours to sign up here. In an emergency, go to the nearest hospital.</p>
+      ) : <RequestForm own={own} patient={booked?.patient_name} hospitals={hospitals.map((h) => [h.id, `${h.name}, ${h.city}, ${countryName(h.country)}`])} min={today()} max={addDays(today(), 90)} />}
     </div>
   );
 }

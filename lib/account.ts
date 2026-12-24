@@ -1,4 +1,5 @@
 // Email confirmation, password reset, the first admin, and account deletion.
+import { withNext } from "./next";
 import { createHash, randomBytes } from "node:crypto";
 import type { DB } from "./db";
 import { sendMail } from "./mail";
@@ -9,7 +10,7 @@ import { siteUrl } from "./site";
 type Purpose = "confirm" | "reset";
 const digest = (token: string) => createHash("sha256").update(token).digest("hex");
 
-async function issueLink(db: DB, user: { id: number; email: string }, purpose: Purpose, hours: number) {
+async function issueLink(db: DB, user: { id: number; email: string }, purpose: Purpose, hours: number, next?: string) {
   const token = randomBytes(32).toString("base64url");
   await db.query(`delete from email_tokens where expires_at < now() or (user_id = $1 and purpose = $2)`, [user.id, purpose]);
   await db.query(
@@ -17,7 +18,7 @@ async function issueLink(db: DB, user: { id: number; email: string }, purpose: P
      values ($1, $2, $3, $4, now() + make_interval(hours => $5))`,
     [digest(token), user.id, purpose, user.email, hours],
   );
-  return `${siteUrl()}/${purpose}?token=${token}`;
+  return withNext(`${siteUrl()}/${purpose}?token=${token}`, next);
 }
 
 /** Uses up a link. It stops working if the account's email has changed since it was sent. */
@@ -30,11 +31,11 @@ async function redeem(db: DB, token: unknown, purpose: Purpose): Promise<number>
   return row.user_id;
 }
 
-export async function sendConfirmation(db: DB, user: { id: number; email: string }) {
+export async function sendConfirmation(db: DB, user: { id: number; email: string }, next?: string) {
   await limit(db, `confirm:${user.id}`, 5, 60);
-  const link = await issueLink(db, user, "confirm", 48);
+  const link = await issueLink(db, user, "confirm", 48, next);
   await sendMail(user.email, "Confirm your email for Qatra",
-    `Confirm this address so that you can ask for help, donate and get alerts:\n\n${link}\n\nThe link works for 48 hours. If you did not sign up, ignore this email.\n`);
+    `Confirm this address so that you can ask for help, book a visit, donate and get alerts:\n\n${link}\n\nThe link works for 48 hours. If you did not sign up, ignore this email.\n`);
 }
 
 export async function confirmEmail(db: DB, token: unknown) {

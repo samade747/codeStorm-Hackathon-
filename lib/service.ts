@@ -67,6 +67,12 @@ export function phone(value: unknown): string {
   if (!/^\+?[\d\s-]{9,18}$/.test(v)) throw new UserError("Enter a valid phone number.");
   return v;
 }
+/** For accounts, because the people calling each other can be in different countries. */
+export function worldPhone(value: unknown): string {
+  const v = phone(value).replace(/^00/, "+");
+  if (!v.startsWith("+")) throw new UserError("Start the phone number with + and the country code, such as +44 or +92.");
+  return v;
+}
 
 function emailAddress(value: unknown): string {
   const v = text(value, "Email").toLowerCase();
@@ -124,7 +130,7 @@ export async function limit(db: DB, key: string, max: number, minutes: number) {
 export async function requireConfirmed(q: Q, userId: number) {
   if (!mailOn()) return;
   const [u] = await q.query<{ ok: boolean }>(`select email_confirmed_at is not null ok from users where id = $1`, [userId]);
-  if (!u.ok) throw new UserError("Confirm your email first. You can send the link again from your profile.");
+  if (!u.ok) throw new UserError("Confirm your email first. Open the link we sent you, or send it again from your profile.");
 }
 
 // ---------- Accounts ----------
@@ -162,7 +168,7 @@ export async function register(db: DB, f: Fields): Promise<number> {
   if (!f.consent) throw new UserError("Agree to the privacy notice to sign up.");
   const email = emailAddress(f.email);
   const password = newPassword(f.password);
-  const tel = phone(f.phone);
+  const tel = worldPhone(f.phone);
   const { country, city } = place(f);
   const gives = role === "donor" ? choices(f.gives, PUBLIC_KINDS, "Choose at least one thing you can give.") : [];
   const health = gives.some(isBloodKind) ? donorFields(f) : null;
@@ -250,7 +256,7 @@ export async function changeLogin(db: DB, user: User, f: Fields) {
 /** Saves the profile fields that this kind of account may change. */
 export async function updateProfile(db: DB, user: User, f: Fields) {
   if (user.role === "donor") return updateDonor(db, user.id, f);
-  const tel = phone(f.phone);
+  const tel = worldPhone(f.phone);
   if (user.role === "hospital") {
     // The name, city and licence were checked by an admin, so they stay as they were approved.
     const address = text(f.address, "Address", 200);
@@ -270,7 +276,7 @@ export async function updateDonor(db: DB, donorId: number, f: Fields) {
   const gives = choices(f.gives, PUBLIC_KINDS, "Choose at least one thing you can give.");
   const name = text(f.name, "Full name");
   const { country, city } = place(f);
-  const tel = phone(f.phone);
+  const tel = worldPhone(f.phone);
   await db.tx(async (q) => {
     const [d] = await q.query<Donor>(`select * from donors where user_id = $1 for update`, [donorId]);
     if (gives.some(isBloodKind)) {
@@ -361,8 +367,8 @@ export async function reviewHospital(db: DB, adminId: number, hospitalId: number
       `update hospitals set status = $2 where user_id = $1 and status <> $2 returning user_id`, [hospitalId, status]);
     if (!rows.length) throw new UserError("That hospital has already been reviewed.");
     await notify(q, [hospitalId], null, "review", approve
-      ? "Your hospital is verified. You can now check requests and receive donors."
-      : "Your hospital is not verified, so its requests are hidden. Contact the Qatra team.");
+      ? "You are verified. You can now check requests, receive donors and open your OPD."
+      : "You are not verified, so your requests are hidden. Contact the Qatra team.");
     await log(q, adminId, `${approve ? "approved" : "refused or suspended"} hospital ${hospitalId}`);
   });
 }
@@ -639,6 +645,11 @@ export async function findVisit(db: DB, hospitalId: number, codeInput: unknown):
      where p.code = $1 and r.hospital_id = $2 and p.status = 'pledged'`, [cleanCode(codeInput), hospitalId]));
 }
 
+/** Whether a code was good but its visit is over, so that the desk does not say it is wrong. */
+export const visitFinished = async (db: DB, hospitalId: number, codeInput: unknown) =>
+  (await db.query(`select 1 from pledges p join requests r on r.id = p.request_id where p.code = $1 and r.hospital_id = $2 and p.status <> 'pledged'`,
+    [cleanCode(codeInput), hospitalId])).length > 0;
+
 /** Records what happened at the desk. Less than the promised quantity may arrive, never more. */
 export async function checkInDonor(
   db: DB, hospitalId: number, codeInput: unknown, outcome: "donated" | "deferred", received?: unknown,
@@ -690,7 +701,7 @@ export async function saveOrganCard(db: DB, userId: number, f: Fields) {
   await db.query(
     `insert into organ_cards (user_id, organs, kin_name, kin_phone, code) values ($1,$2,$3,$4,$5)
      on conflict (user_id) do update set organs = excluded.organs, kin_name = excluded.kin_name, kin_phone = excluded.kin_phone`,
-    [userId, choices(f.organs, ORGANS, "Choose at least one organ."), text(f.kin_name, "Family member"), phone(f.kin_phone), newCode()],
+    [userId, choices(f.organs, ORGANS, "Choose at least one organ."), text(f.kin_name, "Family member"), worldPhone(f.kin_phone), newCode()],
   );
 }
 

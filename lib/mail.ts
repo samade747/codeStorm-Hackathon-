@@ -1,5 +1,6 @@
 import nodemailer, { type Transporter } from "nodemailer";
 import type { DB } from "./db";
+import { alertLink } from "./format";
 import { siteUrl } from "./site";
 
 /** Email is on when SMTP_URL is set. Without it the app still works, but only shows alerts on screen. */
@@ -34,7 +35,7 @@ export async function deliverAlerts(db: DB) {
     await Promise.all(rows.map(async (n) => {
       // Only calls and reminders for donors are quoted. Other news can name a patient, so it stays behind the login.
       const call = n.kind === "call" || n.kind === "remind";
-      const link = `${siteUrl()}${n.request_id ? `/requests/${n.request_id}` : "/dashboard"}`;
+      const link = `${siteUrl()}${alertLink(n)}`;
       try {
         await sendMail(n.email, call ? n.body : "You have news on Qatra",
           `${call ? n.body : "There is news about your account or one of your requests."}\n\nOpen it: ${link}\n\nTo stop these emails, turn them off on your profile: ${siteUrl()}/profile\n`);

@@ -24,7 +24,7 @@ export function RequestForm({ own, patient, hospitals, min, max }: { own: boolea
       )}
       <div className="grid2">
         <Field label={own ? "Patient or ward" : "Patient name"} name="patient_name" maxLength={120} defaultValue={patient} hint="Only you and the hospital see this" />
-        {!own && <Select label="Hospital" name="hospital_id" options={hospitals} hint="Where the patient is treated" />}
+        {!own && <Select label="Hospital" name="hospital_id" options={hospitals} hint="Where the patient is treated. If it is not listed, it has not joined Qatra yet" />}
         {organ && <Select label="Organ or tissue" name="organ" options={TRANSPLANTS} />}
         {KIND[kind].item && (
           <Field key={kind} label={KIND[kind].item} name="item" maxLength={80} hint="Donors see this, so leave out the patient's name" />

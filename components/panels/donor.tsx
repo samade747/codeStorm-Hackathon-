@@ -149,7 +149,7 @@ function OrganCardPanel({ card }: { card?: OrganCard }) {
         <ActionForm action={organCardAction} className="stack">
           <Checks legend="After my death I wish to donate" name="organs" options={ORGANS.map((o) => [o, o])} checked={card?.organs} />
           <Field label="Family member to call" name="kin_name" defaultValue={card?.kin_name} />
-          <Field label="Their phone" name="kin_phone" type="tel" defaultValue={card?.kin_phone} />
+          <Field label="Their phone" name="kin_phone" type="tel" hint="Start with + and the country code" defaultValue={card?.kin_phone} />
           <label className="check"><input type="checkbox" name="adult" required defaultChecked={!!card} /><span>I am 18 or older and I have told my family.</span></label>
           <button className="btn btn-ghost">{card ? "Save changes" : "Create my card"}</button>
         </ActionForm>

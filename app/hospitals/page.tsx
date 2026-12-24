@@ -36,7 +36,7 @@ export default async function Hospitals({ searchParams }: { searchParams: Promis
             {p.needs > 0 && <span className="tag">{plural(p.needs, "open request")}</span>}
           </li>
         ))}</ul>
-      ) : <p className="empty">No hospital or clinic matches. Do you run one? <Link href="/register?role=hospital">Add it to Qatra</Link></p>}
+      ) : <p className="empty">{country || type || words ? "No hospital or clinic matches." : "No hospital or clinic has joined yet."} Do you run one? <Link href="/register?role=hospital">Add it to Qatra</Link></p>}
     </section>
   );
 }

@@ -8,9 +8,10 @@ import * as account from "@/lib/account";
 import { endSession, requireOwner, requireUser, startSession, type SessionUser } from "@/lib/auth";
 import { runDaily } from "@/lib/daily";
 import { getDb, isDemo, type DB } from "@/lib/db";
-import { plural } from "@/lib/format";
+import { alertLink, plural } from "@/lib/format";
 import { deliverAlerts, mailOn } from "@/lib/mail";
 import { DEMO_ACCOUNTS, DEMO_PASSWORD, isDemoAccount } from "@/lib/seed";
+import { safeNext, withNext } from "@/lib/next";
 import * as opd from "@/lib/opd";
 import * as service from "@/lib/service";
 
@@ -65,10 +66,10 @@ export async function registerAction(_: FormState, form: FormData): Promise<Form
     await service.limit(db, `signup:${ip}`, 60, 60);
     const id = await service.register(db, fieldsOf(form));
     await startSession({ userId: id, staffId: null });
-    if (mailOn()) after(() => confirmLater(db, { id, email: String(form.get("email")).trim().toLowerCase() }));
+    if (mailOn()) after(() => confirmLater(db, { id, email: String(form.get("email")).trim().toLowerCase() }, safeNext(form.get("next"))));
   });
   if (state.error) return state;
-  redirect("/dashboard");
+  redirect(safeNext(form.get("next")) ?? "/dashboard");
 }
 
 export async function loginAction(_: FormState, form: FormData): Promise<FormState> {
@@ -76,7 +77,7 @@ export async function loginAction(_: FormState, form: FormData): Promise<FormSta
     await startSession(await service.login(await getDb(), form.get("email"), form.get("password")));
   });
   if (state.error) return state;
-  redirect("/dashboard");
+  redirect(safeNext(form.get("next")) ?? "/dashboard");
 }
 
 export async function demoLoginAction(_: FormState, form: FormData): Promise<FormState> {
@@ -94,8 +95,8 @@ export async function logoutAction() {
   redirect("/");
 }
 
-async function confirmLater(db: DB, user: { id: number; email: string }) {
-  await account.sendConfirmation(db, user).catch((e: Error) => console.error("Confirmation email failed:", e.message));
+async function confirmLater(db: DB, user: { id: number; email: string }, next?: string) {
+  await account.sendConfirmation(db, user, next).catch((e: Error) => console.error("Confirmation email failed:", e.message));
 }
 
 export async function resendConfirmationAction(_: FormState, _form: FormData): Promise<FormState> {
@@ -108,10 +109,9 @@ export async function resendConfirmationAction(_: FormState, _form: FormData): P
   });
 }
 export async function confirmEmailAction(_: FormState, form: FormData): Promise<FormState> {
-  return attempt(async () => {
-    await account.confirmEmail(await getDb(), form.get("token"));
-    return "Your email is confirmed. Thank you.";
-  });
+  const state = await attempt(async () => account.confirmEmail(await getDb(), form.get("token")));
+  if (state.error) return state;
+  redirect(withNext("/confirm?done=1", safeNext(form.get("next"))));
 }
 export async function forgotAction(_: FormState, form: FormData): Promise<FormState> {
   return attempt(async () => {
@@ -333,6 +333,14 @@ export async function cancelBookingAction(_: FormState, form: FormData): Promise
 
 export async function reviewHospitalAction(_: FormState, form: FormData) {
   return as("admin", (db, user) => service.reviewHospital(db, user.id, idOf(form), form.get("decision") === "approve"));
+}
+/** Opens an alert and marks it as read. */
+export async function openAlertAction(id: number) {
+  const user = await requireUser();
+  const [n] = await (await getDb()).query<{ request_id: number | null; kind: string }>(
+    `update notifications set read = true where id = $1 and user_id = $2 returning request_id, kind`, [Number(id) || 0, user.id]);
+  revalidatePath("/", "layout");
+  redirect(n ? alertLink(n) : "/notifications");
 }
 export async function markReadAction(_: FormState, _form: FormData): Promise<FormState> {
   const user = await requireUser();
