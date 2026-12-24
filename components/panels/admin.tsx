@@ -1,4 +1,4 @@
-import { reviewHospitalAction } from "@/app/actions";
+import { resetHospitalStepAction, reviewHospitalAction } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
 import { todayAtLatest } from "@/lib/blood";
 import { getDb } from "@/lib/db";
@@ -10,10 +10,11 @@ import { activityOf } from "@/lib/queries";
 import type { Role } from "@/lib/service";
 import { ActivityRows, Tiles } from "./shared";
 
-type Hospital = { id: number; name: string; country: string; city: string; phone: string; address: string; license_no: string; status: string; type: Facility; email: string; confirmed: boolean };
+type Hospital = { id: number; name: string; country: string; city: string; phone: string; address: string; license_no: string; status: string; type: Facility; email: string; confirmed: boolean; second_step: boolean };
 
 const hospitalList = async () => (await getDb()).query<Hospital>(
-  `select u.id, u.name, u.country, u.city, u.phone, h.address, h.license_no, h.status, h.type, u.email, u.email_confirmed_at is not null confirmed
+  `select u.id, u.name, u.country, u.city, u.phone, h.address, h.license_no, h.status, h.type, u.email, u.email_confirmed_at is not null confirmed,
+     exists (select 1 from second_steps s where s.user_id = u.id and s.staff_id is null and s.active) second_step
    from hospitals h join users u on u.id = h.user_id order by (h.status = 'pending') desc, u.name`);
 
 const HospitalRows = ({ items }: { items: Hospital[] }) => (
@@ -32,6 +33,12 @@ const HospitalRows = ({ items }: { items: Hospital[] }) => (
             <input type="hidden" name="id" value={h.id} />
             <span className="tag">{h.status === "verified" ? "Verified" : "Not verified"}</span>
             <button className="btn btn-ghost btn-small" name="decision" value={h.status === "verified" ? "reject" : "approve"}>{h.status === "verified" ? "Suspend" : "Approve"}</button>
+          </ActionForm>
+        )}
+        {h.second_step && (
+          <ActionForm action={resetHospitalStepAction} confirm={`Turn off the second login step of ${h.name}? Call them on their official number first.`}>
+            <input type="hidden" name="id" value={h.id} />
+            <button className="link">Lost their phone</button>
           </ActionForm>
         )}
       </li>

@@ -342,6 +342,8 @@ export async function setStaffPassword(db: DB, hospitalId: number, staffId: numb
       `update staff set password_hash = $3 where id = $1 and hospital_id = $2 and active returning name`, [staffId, hospitalId, hash]));
     if (!s) throw new UserError("That person is not on your staff list.");
     await q.query(`delete from sessions where staff_id = $1`, [staffId]);
+    // They may be locked out because they lost their phone.
+    await q.query(`delete from second_steps where staff_id = $1`, [staffId]);
     await log(q, hospitalId, `set a new password for ${s.name}`);
   });
 }

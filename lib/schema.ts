@@ -205,6 +205,19 @@ create table if not exists offers (
 create index if not exists offers_donor on offers (donor_id);
 alter table pledges add column if not exists offer_id int references offers(id) on delete set null;
 
+-- The second login step: a secret shared with the person's authenticator app. Staff have their own.
+create table if not exists second_steps (
+  user_id int not null references users(id) on delete cascade,
+  staff_id int references staff(id) on delete cascade,
+  secret text not null,
+  active boolean not null default false, -- true once the first code was right
+  last_step int not null default 0, -- so that a code works only once
+  backup text[] not null default '{}' -- hashes
+);
+create unique index if not exists second_steps_one on second_steps (user_id, coalesce(staff_id, 0));
+-- A login that has given the password but not yet the code.
+alter table sessions add column if not exists waiting boolean not null default false;
+
 -- One row for each day on which the daily jobs ran.
 create table if not exists daily_runs (
   day date primary key

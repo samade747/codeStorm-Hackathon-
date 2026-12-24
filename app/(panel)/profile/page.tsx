@@ -1,9 +1,12 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
+import { renderSVG } from "uqr";
 import { ActionForm } from "@/components/ActionForm";
 import { DonorFields } from "@/components/DonorFields";
 import { Field, Select } from "@/components/fields";
 import { OfferForm } from "@/components/OfferForm";
 import { GivenRows, OfferRows, ReceivedRows } from "@/components/Profile";
+import { SecondStep } from "@/components/SecondStep";
 import { GroupMark } from "@/components/Label";
 import { requireUser } from "@/lib/auth";
 import { today } from "@/lib/blood";
@@ -12,10 +15,14 @@ import { plural, ROLE, showDate } from "@/lib/format";
 import { mailOn } from "@/lib/mail";
 import { countryName, countryOptions, currencyOptions, zoneOptions } from "@/lib/places";
 import { givenBy, offersOf, receivedBy } from "@/lib/offers";
+import { stepState } from "@/lib/second-step";
+import { appLink } from "@/lib/totp";
 import type { Donor } from "@/lib/service";
 import { changeLoginAction, deleteAccountAction, emailAlertsAction, profileAction, ownStaffPasswordAction, resendConfirmationAction } from "@/app/actions";
 
 export const metadata = { title: "Your profile" };
+
+const qrOf = (secret: string, email: string) => `data:image/svg+xml;base64,${Buffer.from(renderSVG(appLink(secret, email))).toString("base64")}`;
 
 const CHECKED = { pending: "Waiting for approval", verified: "Verified", rejected: "Not verified" };
 
@@ -24,8 +31,10 @@ type Hospital = { address: string; license_no: string; currency: string; time_zo
 
 export default async function Profile() {
   const user = await requireUser();
-  if (user.staff) return <StaffProfile staff={user.staff} hospital={user.name} />;
   const db = await getDb();
+  const step = user.role === "hospital" || user.role === "admin" ? await stepState(db, { userId: user.id, staffId: user.staff?.id ?? null }) : undefined;
+  const second = step && <SecondStep {...step} qr={step.secret && qrOf(step.secret, user.staff?.email ?? user.email)} />;
+  if (user.staff) return <StaffProfile staff={user.staff} hospital={user.name}>{second}</StaffProfile>;
   const [s] = await db.query<Summary>(
     `select (u.created_at at time zone 'UTC')::date joined,
             (select count(*) from pledges p where p.donor_id = u.id and p.status = 'donated')::int donations,
@@ -131,6 +140,8 @@ export default async function Profile() {
         </ActionForm>
       </section>
 
+      {second}
+
       {(donor || user.role === "requester") && (
         <details>
           <summary>Delete my account</summary>
@@ -146,7 +157,7 @@ export default async function Profile() {
 }
 
 /** Staff only manage their own password. The hospital's main account controls the rest. */
-function StaffProfile({ staff, hospital }: { staff: { name: string; email: string }; hospital: string }) {
+function StaffProfile({ staff, hospital, children }: { staff: { name: string; email: string }; hospital: string; children: ReactNode }) {
   return (
     <div className="medium">
       <header><h1>{staff.name}</h1><p className="muted">Staff, {hospital}. You log in as {staff.email}.</p></header>
@@ -160,6 +171,7 @@ function StaffProfile({ staff, hospital }: { staff: { name: string; email: strin
           <button className="btn">Save password</button>
         </ActionForm>
       </section>
+      {children}
     </div>
   );
 }

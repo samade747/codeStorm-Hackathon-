@@ -5,6 +5,8 @@ import { openLocal, type DB } from "../lib/db";
 import * as account from "../lib/account";
 import { prepareDemo } from "../lib/seed";
 import * as offers from "../lib/offers";
+import * as second from "../lib/second-step";
+import { codeAt, matchCode, stepAt } from "../lib/totp";
 import * as opd from "../lib/opd";
 import { runDaily } from "../lib/daily";
 import { toCsv } from "../lib/csv";
@@ -668,4 +670,52 @@ test("hospitals see donors' profiles, but only the families that asked them", as
   assert.equal((await offers.receivedBy(db, family.id, other.id)).length, 0);
   await s.reviewHospital(db, admin, hospital.id, false);
   assert.equal(await offers.personFor(db, hospital.id, d), undefined);
+});
+
+test("authenticator codes follow the standard", () => {
+  // The published test values of RFC 6238, cut to six digits.
+  const secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+  for (const [seconds, code] of [[59, "287082"], [1111111109, "081804"], [1234567890, "005924"], [20000000000, "353130"]] as const)
+    assert.equal(codeAt(secret, stepAt(seconds * 1000)), code);
+  assert.equal(matchCode(secret, "287082", 0, 80_000), 1);
+  assert.equal(matchCode(secret, "287082", 0, 120_000), null);
+});
+
+test("the second login step asks for a code once, takes backup codes, and can be turned off", async () => {
+  const who = { userId: hospital.id, staffId: null };
+  assert.equal(await second.needsCode(db, who), false);
+  await second.startStep(db, who);
+  const { secret } = await second.stepState(db, who);
+  await fails(second.confirmStep(db, who, "000000x"), /not right/);
+  assert.equal(await second.needsCode(db, who), false);
+  const now = () => codeAt(secret!, stepAt(Date.now()));
+  const codes = await second.confirmStep(db, who, now());
+  assert.equal(codes.length, 8);
+  assert.equal(await second.needsCode(db, who), true);
+  assert.equal((await second.stepState(db, who)).secret, undefined);
+  await fails(second.startStep(db, who), /already on/);
+
+  await fails(second.checkStep(db, who, now()), /not right/); // already used
+  await second.checkStep(db, who, codeAt(secret!, stepAt(Date.now()) + 1));
+  await second.checkStep(db, who, codes[0].toLowerCase());
+  await fails(second.checkStep(db, who, codes[0]), /not right/);
+  for (let i = 0; i < 9; i++) await fails(second.checkStep(db, who, "111111"), /not right/);
+  await fails(second.checkStep(db, who, codes[1]), /Too many attempts/);
+
+  await fails(second.stopStep(db, who, hospital.email, "wrong"), /not correct/);
+  await second.stopStep(db, who, hospital.email, "password1");
+  assert.equal(await second.needsCode(db, who), false);
+  await fails(second.resetHospitalStep(db, admin, hospital.id), /already off/);
+});
+
+test("staff have their own second step, and a new password from the hospital clears it", async () => {
+  await s.addStaff(db, hospital.id, { name: "Nurse", email: "nurse@x.pk", password: "password1" });
+  const who = await s.login(db, "nurse@x.pk", "password1");
+  await second.startStep(db, who);
+  const { secret } = await second.stepState(db, who);
+  await second.confirmStep(db, who, codeAt(secret!, stepAt(Date.now())));
+  assert.equal(await second.needsCode(db, who), true);
+  assert.equal(await second.needsCode(db, { userId: hospital.id, staffId: null }), false);
+  await s.setStaffPassword(db, hospital.id, who.staffId!, "password2");
+  assert.equal(await second.needsCode(db, who), false);
 });

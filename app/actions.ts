@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import * as account from "@/lib/account";
-import { endSession, requireOwner, requireUser, startSession, type SessionUser } from "@/lib/auth";
+import { endSession, requireOwner, requireUser, startSession, waitingLogin, type SessionUser } from "@/lib/auth";
 import { runDaily } from "@/lib/daily";
 import { getDb, isDemo, type DB } from "@/lib/db";
 import { alertLink, plural, showDate } from "@/lib/format";
@@ -15,6 +15,7 @@ import { TOUR } from "@/lib/tour";
 import { safeNext, withNext } from "@/lib/next";
 import * as opd from "@/lib/opd";
 import * as offers from "@/lib/offers";
+import * as second from "@/lib/second-step";
 import * as service from "@/lib/service";
 
 export type FormState = { error?: string; ok?: string };
@@ -76,14 +77,52 @@ export async function registerAction(_: FormState, form: FormData): Promise<Form
 }
 
 export async function loginAction(_: FormState, form: FormData): Promise<FormState> {
+  let code = false;
   const state = await attempt(async () => {
     const db = await getDb();
     // Each email has its own limit. This one stops a common password being tried on many emails.
     await service.limit(db, `login-ip:${await visitorIp()}`, 200, 15);
-    await startSession(await service.login(db, form.get("email"), form.get("password")));
+    const who = await service.login(db, form.get("email"), form.get("password"));
+    code = await second.needsCode(db, who);
+    await startSession(who, code);
+  });
+  if (state.error) return state;
+  const next = safeNext(form.get("next"));
+  redirect(code ? withNext("/login/code", next) : next ?? "/dashboard");
+}
+
+/** The second login step. */
+export async function loginCodeAction(_: FormState, form: FormData): Promise<FormState> {
+  const who = await waitingLogin();
+  if (!who) redirect("/login");
+  const state = await attempt(async () => {
+    await second.checkStep(await getDb(), who, form.get("code"));
+    await endSession();
+    await startSession(who);
   });
   if (state.error) return state;
   redirect(safeNext(form.get("next")) ?? "/dashboard");
+}
+
+/** Sets up the second step, turns it on or turns it off. Hospitals, their staff and admins have one. */
+export async function secondStepAction(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const who = { userId: user.id, staffId: user.staff?.id ?? null };
+  return attempt(async () => {
+    if (user.role !== "hospital" && user.role !== "admin") throw new service.UserError("Your account cannot do that.");
+    if (isDemo() && isDemoAccount(user.staff?.email ?? user.email)) throw new service.UserError("Demo accounts are shared, so their login cannot be changed. Sign up to try this.");
+    const db = await getDb();
+    if (form.get("do") === "start") return second.startStep(db, who);
+    if (form.get("do") === "stop") {
+      await second.stopStep(db, who, user.staff?.email ?? user.email, form.get("current_password"));
+      return "The second step is off.";
+    }
+    const codes = await second.confirmStep(db, who, form.get("code"));
+    return `The second step is on. Write down these backup codes now, because we never show them again. Each one works once: ${codes.join(", ")}`;
+  }, user);
+}
+export async function resetHospitalStepAction(_: FormState, form: FormData) {
+  return as("admin", (db, user) => second.resetHospitalStep(db, user.id, idOf(form)));
 }
 
 export async function demoLoginAction(_: FormState, form: FormData): Promise<FormState> {

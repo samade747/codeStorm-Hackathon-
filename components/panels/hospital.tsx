@@ -206,6 +206,7 @@ export async function HospitalStaff({ user }: { user: User }) {
               <span className="grow"><strong>{s.name}</strong><small>{s.email}, added {showDate(s.joined)}</small></span>
               <details>
                 <summary>New password</summary>
+                <p className="muted">This also turns off their second login step, in case they lost their phone.</p>
                 <ActionForm action={staffPasswordAction} className="inline">
                   <input type="hidden" name="id" value={s.id} />
                   <Field label={`New password for ${s.name}`} name="password" type="password" minLength={8} autoComplete="new-password" />

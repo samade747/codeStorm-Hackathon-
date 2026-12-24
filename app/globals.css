@@ -263,3 +263,7 @@ a.grow strong { text-decoration: underline; }
   .mark-abo { font-size: 4.4rem; }
 }
 .prose ul { margin: 0; padding-left: 1.3rem; display: grid; gap: .6rem; max-width: 62ch; }
+
+/* A white frame keeps the code readable for a phone camera. */
+.qr { background: #fff; padding: 10px; border-radius: 6px; }
+.secret { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
