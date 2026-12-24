@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/lib/i18n/client";
 import { useState } from "react";
 import { GROUPS } from "@/lib/blood";
 import { isBloodKind, KIND, PUBLIC_KINDS } from "@/lib/kinds";
@@ -8,9 +9,10 @@ import { Checks, Field, Select } from "./fields";
 
 /** What someone gives, plus the health details that only blood donors need. */
 export function DonorFields({ today, donor }: { today: string; donor?: Donor }) {
+  const tr = useSay();
   const [gives, setGives] = useState<string[]>(donor?.gives ?? ["blood"]);
   const blood = PUBLIC_KINDS.some((k) => isBloodKind(k) && gives.includes(k));
-  return (
+  return tr(
     <>
       <Checks legend="What can you give?" name="gives" checked={gives}
         options={PUBLIC_KINDS.map((k) => [k, KIND[k].title])}

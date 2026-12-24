@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/lib/i18n/client";
 import { useState } from "react";
 import { createRequestAction } from "@/app/actions";
 import { GROUPS } from "@/lib/blood";
@@ -8,10 +9,11 @@ import { ActionForm } from "./ActionForm";
 import { Field, Select } from "./fields";
 
 export function RequestForm({ own, initial, patient, hospitals, min, max }: { own: boolean; initial?: Kind; patient?: string; hospitals: [number, string][]; min: string; max: string }) {
+  const tr = useSay();
   const [kind, setKind] = useState<Kind>(initial ?? "blood");
   const blood = isBloodKind(kind);
   const organ = kind === "organ";
-  return (
+  return tr(
     <ActionForm action={createRequestAction} className="stack">
       <fieldset className="kinds">
         <legend>What does the patient need?</legend>

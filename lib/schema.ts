@@ -218,6 +218,9 @@ create unique index if not exists second_steps_one on second_steps (user_id, coa
 -- A login that has given the password but not yet the code.
 alter table sessions add column if not exists waiting boolean not null default false;
 
+-- The language of the emails we send them.
+alter table users add column if not exists lang text not null default 'en' check (lang in ('en','ur'));
+
 -- One row for each day on which the daily jobs ran.
 create table if not exists daily_runs (
   day date primary key

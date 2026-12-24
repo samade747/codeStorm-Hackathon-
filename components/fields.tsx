@@ -1,4 +1,5 @@
 import type { InputHTMLAttributes } from "react";
+import { Text } from "@/lib/i18n/client";
 
 export function Field({ label, hint, required = true, ...input }: { label: string; hint?: string } & InputHTMLAttributes<HTMLInputElement>) {
   return (
@@ -17,7 +18,7 @@ export function Select({ label, name, options, hint, defaultValue = "" }: {
     <label className="field">
       <span>{label}</span>
       <select name={name} required defaultValue={defaultValue}>
-        <option value="" disabled>Choose</option>
+        <option value="" disabled><Text>Choose</Text></option>
         {options.map((o) => {
           const [value, text] = typeof o === "string" ? [o, o] : o;
           return <option key={value} value={value}>{text}</option>;

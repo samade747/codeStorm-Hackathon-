@@ -1,3 +1,4 @@
+import { getSay, titled } from "@/lib/i18n/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AutoRefresh } from "@/components/AutoRefresh";
@@ -5,10 +6,11 @@ import { opdTitle } from "@/components/panels/opd";
 import { getDb } from "@/lib/db";
 import { clock, isClosed, opdById, queueOf } from "@/lib/opd";
 
-export const metadata = { title: "Now seeing" };
+export const generateMetadata = titled("Now seeing");
 
 /** For a screen in the waiting room, or a patient's phone. It shows token numbers and never a name. */
 export default async function WaitingRoom({ params }: { params: Promise<{ id: string }> }) {
+  const tr = await getSay();
   const { id } = await params;
   const db = await getDb();
   const o = /^\d{1,9}$/.test(id) ? await opdById(db, Number(id)) : undefined;
@@ -17,7 +19,7 @@ export default async function WaitingRoom({ params }: { params: Promise<{ id: st
   const queue = await queueOf(db, o.id, day);
   const current = queue.find((a) => a.status === "called");
   const next = queue.filter((a) => a.status === "booked");
-  return (
+  return tr(
     <div className="screen">
       <AutoRefresh seconds={10} />
       <h1>{o.slot_minutes ? o.doctor : opdTitle(o)}</h1>

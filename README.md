@@ -127,6 +127,7 @@ Where things are:
 | `lib/blood.ts` | Every medical rule: compatibility, age, weight, rest periods, ranking |
 | `lib/kinds.ts` | The things people can give |
 | `lib/service.ts` | Every action that changes data, with its permission checks |
+| `lib/i18n/` | The Urdu text and how pages are translated |
 | `lib/opd.ts` | Doctors, OPD departments, booking and the queue |
 | `lib/offers.ts` | What donors have available, and the history on each profile |
 | `lib/account.ts` | Email links, password reset, the first admin, account deletion |
@@ -186,7 +187,8 @@ National rules differ. The hospital always makes the final medical decision.
 The app is built and tested. It is ready for a pilot with one hospital once the list below is done.
 
 - Matching is by city, not by distance.
-- The interface is in English.
+- The interface, alerts and emails are in English and Urdu. What people type, such as a name or a note, stays as they typed it.
+- The Urdu has not been checked by a professional translator. Have a native speaker who knows hospitals read it before patients rely on it.
 - An admin checks licences by hand, and there is one admin account.
 - The second login step for hospitals, staff and admins is optional, but the dashboard asks for it until it is on.
 - Qatra keeps no medical records, prescriptions or bills.

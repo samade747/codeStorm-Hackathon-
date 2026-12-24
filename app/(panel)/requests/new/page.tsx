@@ -1,3 +1,4 @@
+import { getSay, titled } from "@/lib/i18n/server";
 import { redirect } from "next/navigation";
 import { RequestForm } from "@/components/RequestForm";
 import { requireUser } from "@/lib/auth";
@@ -6,9 +7,10 @@ import { getDb } from "@/lib/db";
 import { isKind } from "@/lib/kinds";
 import { countryName } from "@/lib/places";
 
-export const metadata = { title: "Ask for help" };
+export const generateMetadata = titled("Ask for help");
 
 export default async function NewRequest({ searchParams }: { searchParams: Promise<{ appointment?: string; kind?: string }> }) {
+  const tr = await getSay();
   const user = await requireUser();
   if (user.role === "admin") redirect("/dashboard");
   const own = user.role === "hospital";
@@ -20,7 +22,7 @@ export default async function NewRequest({ searchParams }: { searchParams: Promi
   const { appointment, kind } = await searchParams;
   const [booked] = own && typeof appointment === "string" && /^\d{1,9}$/.test(appointment) ? await (await getDb()).query<{ patient_name: string }>(
     `select a.patient_name from appointments a join opds o on o.id = a.opd_id where a.id = $1 and o.hospital_id = $2`, [Number(appointment), user.id]) : [];
-  return (
+  return tr(
     <div className="medium">
       <h1>Ask for help</h1>
       <p className="lead">{own

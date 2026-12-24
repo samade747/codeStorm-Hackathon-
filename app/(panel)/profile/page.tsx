@@ -1,3 +1,4 @@
+import { getSay, titled } from "@/lib/i18n/server";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { renderSVG } from "uqr";
@@ -20,7 +21,7 @@ import { appLink } from "@/lib/totp";
 import type { Donor } from "@/lib/service";
 import { changeLoginAction, deleteAccountAction, emailAlertsAction, profileAction, ownStaffPasswordAction, resendConfirmationAction } from "@/app/actions";
 
-export const metadata = { title: "Your profile" };
+export const generateMetadata = titled("Your profile");
 
 const qrOf = (secret: string, email: string) => `data:image/svg+xml;base64,${Buffer.from(renderSVG(appLink(secret, email))).toString("base64")}`;
 
@@ -30,11 +31,12 @@ type Summary = { joined: string; donations: number; requests: number };
 type Hospital = { address: string; license_no: string; currency: string; time_zone: string; status: keyof typeof CHECKED };
 
 export default async function Profile() {
+  const tr = await getSay();
   const user = await requireUser();
   const db = await getDb();
   const step = user.role === "hospital" || user.role === "admin" ? await stepState(db, { userId: user.id, staffId: user.staff?.id ?? null }) : undefined;
   const second = step && <SecondStep {...step} qr={step.secret && qrOf(step.secret, user.staff?.email ?? user.email)} />;
-  if (user.staff) return <StaffProfile staff={user.staff} hospital={user.name}>{second}</StaffProfile>;
+  if (user.staff) return tr(<StaffProfile staff={user.staff} hospital={user.name}>{second}</StaffProfile>);
   const [s] = await db.query<Summary>(
     `select (u.created_at at time zone 'UTC')::date joined,
             (select count(*) from pledges p where p.donor_id = u.id and p.status = 'donated')::int donations,
@@ -56,7 +58,7 @@ export default async function Profile() {
     user.role !== "admin" && plural(s.requests, "request"),
   ].filter(Boolean);
 
-  return (
+  return tr(
     <div className="medium">
       <header className="person">
         {donor?.blood_group && <GroupMark group={donor.blood_group} size="sm" />}
@@ -157,8 +159,9 @@ export default async function Profile() {
 }
 
 /** Staff only manage their own password. The hospital's main account controls the rest. */
-function StaffProfile({ staff, hospital, children }: { staff: { name: string; email: string }; hospital: string; children: ReactNode }) {
-  return (
+async function StaffProfile({ staff, hospital, children }: { staff: { name: string; email: string }; hospital: string; children: ReactNode }) {
+  const tr = await getSay();
+  return tr(
     <div className="medium">
       <header><h1>{staff.name}</h1><p className="muted">Staff, {hospital}. You log in as {staff.email}.</p></header>
       <section className="panel">

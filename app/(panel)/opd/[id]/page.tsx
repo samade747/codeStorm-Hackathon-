@@ -1,3 +1,4 @@
+import { getSay, titled } from "@/lib/i18n/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { bookForPatientAction, callNextAction, cancelForPatientAction, closeDayAction, reopenDayAction, setPlaceAction, walkInAction } from "@/app/actions";
@@ -12,12 +13,13 @@ import { getDb } from "@/lib/db";
 import { DAYS, plural, showDate } from "@/lib/format";
 import { clock, isClosed, openDays, openTimes, opdById, queueOf, type Appointment, type OpdRow } from "@/lib/opd";
 
-export const metadata = { title: "Queue" };
+export const generateMetadata = titled("Queue");
 
 const DONE = { seen: "Seen", missed: "Did not come" } as Record<string, string>;
 
 /** The screen a doctor's assistant keeps open. Other days can be looked at, but only today's queue moves. */
 export default async function Queue({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ day?: string; from?: string }> }) {
+  const tr = await getSay();
   const user = await requireUser();
   const { id } = await params;
   const db = await getDb();
@@ -34,7 +36,7 @@ export default async function Queue({ params, searchParams }: { params: Promise<
   const waiting = queue.filter((a) => a.status === "booked");
   const done = queue.filter((a) => a.status === "seen" || a.status === "missed");
 
-  return (
+  return tr(
     <>
       {today && <AutoRefresh seconds={20} />}
       <div className="between">
@@ -125,13 +127,14 @@ export default async function Queue({ params, searchParams }: { params: Promise<
 
 /** For someone on the phone, or a patient the doctor wants to see again. */
 async function BookFor({ o, from, day, bookings }: { o: OpdRow; from?: string; day: string; bookings: number }) {
+  const tr = await getSay();
   const db = await getDb();
   const [again] = typeof from === "string" && /^\d{1,9}$/.test(from) ? await db.query<{ id: number; patient_name: string; user_id: number | null }>(
     `select a.id, a.patient_name, a.user_id from appointments a join opds x on x.id = a.opd_id where a.id = $1 and x.hospital_id = $2`, [Number(from), o.hospital_id]) : [];
   const times = o.slot_minutes ? (await openTimes(db, [o])).get(o.id)! : [];
   const days = o.slot_minutes ? [] : await openDays(db, o, o.time_zone);
   if (!times.length && !days.length) return null;
-  return (
+  return tr(
     <section className="panel" id="book">
       <h2>{again ? `Book a follow-up for ${again.patient_name}` : "Book for a patient"}</h2>
       <p className="muted">{again ? (again.user_id ? "They get an alert with the new booking." : "They have no account, so tell them the day and time or token.") : "For someone who calls or asks at the desk."}</p>
@@ -152,16 +155,26 @@ async function BookFor({ o, from, day, bookings }: { o: OpdRow; from?: string; d
   );
 }
 
-const Hidden = ({ id, day }: { id: number; day: string }) => <><input type="hidden" name="id" value={id} /><input type="hidden" name="day" value={day} /></>;
+const Hidden = async ({ id, day }: { id: number; day: string }) => {
+  const tr = await getSay();
+  return tr(<><input type="hidden" name="id" value={id} /><input type="hidden" name="day" value={day} /></>);
+};
 
-const Mark = ({ a, to, children }: { a: Appointment; to: string; children: string }) => (
-  <ActionForm action={setPlaceAction}>
+const Mark = async ({ a, to, children }: { a: Appointment; to: string; children: string }) => {
+  const tr = await getSay();
+  return tr(<ActionForm action={setPlaceAction}>
     <input type="hidden" name="id" value={a.id} />
     <button name="to" value={to} className="btn btn-ghost btn-small">{children}</button>
-  </ActionForm>
-);
+  </ActionForm>);
+};
 
 /** The link from outpatients to donors: the doctor finds a need, and the hospital asks at once. */
-const AskDonors = ({ a }: { a: Appointment }) => <Link href={`/requests/new?appointment=${a.id}`}>Ask donors for this patient</Link>;
+const AskDonors = async ({ a }: { a: Appointment }) => {
+  const tr = await getSay();
+  return tr(<Link href={`/requests/new?appointment=${a.id}`}>Ask donors for this patient</Link>);
+};
 
-const FollowUp = ({ a }: { a: Appointment }) => <Link href={`/opd/${a.opd_id}?from=${a.id}#book`}>Book a follow-up</Link>;
+const FollowUp = async ({ a }: { a: Appointment }) => {
+  const tr = await getSay();
+  return tr(<Link href={`/opd/${a.opd_id}?from=${a.id}#book`}>Book a follow-up</Link>);
+};

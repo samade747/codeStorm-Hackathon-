@@ -1,10 +1,12 @@
+import { getSay } from "@/lib/i18n/server";
 import { secondStepAction } from "@/app/actions";
 import { ActionForm } from "./ActionForm";
 import { Field } from "./fields";
 
 /** One form for every stage, so that the backup codes stay on the screen after the last one. */
-export function SecondStep({ on, qr, secret, codesLeft }: { on: boolean; qr?: string; secret?: string; codesLeft?: number }) {
-  return (
+export async function SecondStep({ on, qr, secret, codesLeft }: { on: boolean; qr?: string; secret?: string; codesLeft?: number }) {
+  const tr = await getSay();
+  return tr(
     <section className="panel" id="second-step">
       <h2>Second login step</h2>
       <ActionForm action={secondStepAction} className="stack">

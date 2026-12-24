@@ -1,3 +1,4 @@
+import { getSay } from "@/lib/i18n/server";
 import { resetHospitalStepAction, reviewHospitalAction } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
 import { todayAtLatest } from "@/lib/blood";
@@ -17,8 +18,9 @@ const hospitalList = async () => (await getDb()).query<Hospital>(
      exists (select 1 from second_steps s where s.user_id = u.id and s.staff_id is null and s.active) second_step
    from hospitals h join users u on u.id = h.user_id order by (h.status = 'pending') desc, u.name`);
 
-const HospitalRows = ({ items }: { items: Hospital[] }) => (
-  <ul className="rows">
+const HospitalRows = async ({ items }: { items: Hospital[] }) => {
+  const tr = await getSay();
+  return tr(<ul className="rows">
     {items.map((h) => (
       <li key={h.id}>
         <span className="grow"><strong>{h.name}</strong><small>{FACILITY[h.type]}. {h.address}, {h.city}, {countryName(h.country)}. Licence {h.license_no}. {h.phone}, {h.email}{mailOn() && !h.confirmed && " (email not confirmed)"}</small></span>
@@ -43,10 +45,11 @@ const HospitalRows = ({ items }: { items: Hospital[] }) => (
         )}
       </li>
     ))}
-  </ul>
-);
+  </ul>);
+};
 
 export async function AdminHome() {
+  const tr = await getSay();
   const db = await getDb();
   const [n] = await db.query<{ hospitals: number; donors: number; donated: number }>(
     `select (select count(*) from hospitals where status = 'verified')::int hospitals,
@@ -57,7 +60,7 @@ export async function AdminHome() {
      from requests r join hospitals h on h.user_id = r.hospital_id and h.status = 'verified'
      where r.status = 'open' and r.kind <> 'organ' and r.needed_by >= $1 group by r.kind order by n desc, r.kind`, [todayAtLatest()]);
   const waiting = (await hospitalList()).filter((h) => h.status === "pending");
-  return (
+  return tr(
     <>
       <h1>Overview</h1>
       <Tiles items={[
@@ -87,8 +90,9 @@ export async function AdminHome() {
 }
 
 export async function AdminHospitals() {
+  const tr = await getSay();
   const hospitals = await hospitalList();
-  return (
+  return tr(
     <section>
       <div className="between"><h1>Hospitals</h1><a href="/export/hospitals" className="btn btn-ghost" download>Download as a spreadsheet</a></div>
       <p className="lead">Check each licence with the health authority before you approve it.</p>
@@ -99,12 +103,13 @@ export async function AdminHospitals() {
 
 /** Donors and families are shown by number, because an admin does not need to know who they are. */
 export async function AdminAccounts() {
+  const tr = await getSay();
   const db = await getDb();
   const totals = await db.query<{ role: Role; n: number }>(`select role, count(*)::int n from users where password_hash <> '' group by role order by role`);
   const accounts = await db.query<{ id: number; role: Role; country: string; city: string; joined: string; confirmed: boolean }>(
     `select id, role, country, city, (created_at at time zone 'UTC')::date joined, email_confirmed_at is not null confirmed
      from users where password_hash <> '' and role <> 'admin' order by id desc limit 100`);
-  return (
+  return tr(
     <section>
       <h1>Accounts</h1>
       <p className="lead">{totals.map((t) => `${ROLE[t.role]}: ${t.n}`).join(". ")}.</p>
@@ -122,8 +127,9 @@ export async function AdminAccounts() {
 }
 
 export async function AdminActivity() {
+  const tr = await getSay();
   const items = await activityOf(null);
-  return (
+  return tr(
     <section>
       <div className="between"><h1>Recent activity</h1><a href="/export/activity" className="btn btn-ghost" download>Download as a spreadsheet</a></div>
       {items.length ? <ActivityRows items={items} everywhere /> : <p className="empty">Confirmations, donations and stock changes appear here.</p>}

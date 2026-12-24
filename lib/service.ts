@@ -9,6 +9,7 @@ import {
 import { amount, isBloodKind, isKind, KIND, ORGANS, PUBLIC_KINDS, summary, TRANSPLANTS, type Kind } from "./kinds";
 import { FACILITY, isCountry, isCurrency, isTimeZone, type Facility } from "./places";
 import type { DB, Q } from "./db";
+import type { Lang } from "./i18n/translate";
 import { mailOn } from "./mail";
 import { checkPassword, hashPassword } from "./password";
 
@@ -299,6 +300,9 @@ export async function updateDonor(db: DB, donorId: number, f: Fields) {
 
 export const setAvailable = (db: DB, donorId: number, available: boolean) =>
   db.query(`update donors set available = $2 where user_id = $1`, [donorId, available]);
+
+export const setLanguage = (db: DB, userId: number, lang: Lang) =>
+  db.query(`update users set lang = $2 where id = $1`, [userId, lang]);
 
 export const setEmailAlerts = (db: DB, userId: number, on: boolean) =>
   db.query(`update users set email_alerts = $2 where id = $1`, [userId, on]);

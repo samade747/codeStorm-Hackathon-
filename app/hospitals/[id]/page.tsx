@@ -1,3 +1,4 @@
+import { getSay } from "@/lib/i18n/server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -25,6 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function HospitalPage({ params }: Props) {
+  const tr = await getSay();
   const p = await find(params);
   if (!p) notFound();
   const db = await getDb();
@@ -36,7 +38,7 @@ export default async function HospitalPage({ params }: Props) {
   const days = await Promise.all(opds.map((o) => openDays(db, o, o.time_zone)));
   const needs = await openRequests(undefined, p.id);
   const canBook = user?.role === "donor" || user?.role === "requester";
-  return (
+  return tr(
     <>
       <header>
         <h1>{p.name}</h1>

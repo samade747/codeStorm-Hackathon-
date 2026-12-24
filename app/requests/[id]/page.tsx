@@ -1,3 +1,4 @@
+import { getT, getSay, titled } from "@/lib/i18n/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { acceptAction, alertMoreAction, askDonorAction, changeVisitAction, closeRequestAction, issueStockAction, rejectRequestAction, verifyRequestAction, withdrawAction } from "@/app/actions";
@@ -17,7 +18,7 @@ import { fullRequest, pledgesFor, stockOf, type FullRequest, type PledgeRow } fr
 import { siteUrl } from "@/lib/site";
 import { asBloodDonor, CALL_AT_ONCE, isLive, waitingDonors, type Donor, VISIT_PARTS, type PledgeStatus, type User, type VisitPart } from "@/lib/service";
 
-export const metadata = { title: "Request" };
+export const generateMetadata = titled("Request");
 
 const STATUS = {
   pending: "Waiting for the hospital to confirm",
@@ -31,6 +32,7 @@ const PLEDGE: Record<PledgeStatus, string> = {
 };
 
 export default async function RequestPage({ params }: { params: Promise<{ id: string }> }) {
+  const tr = await getSay();
   const { id } = await params;
   const r = /^\d{1,9}$/.test(id) ? await fullRequest(Number(id)) : undefined;
   const user = await currentUser();
@@ -51,7 +53,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
   const status = r.status === "open" && !live ? "The needed-by date has passed"
     : organ && live ? "With the transplant team" : STATUS[r.status];
 
-  return (
+  return tr(
     <div className="medium">
       {user && <p><Link href="/dashboard">Back to your dashboard</Link></p>}
       <h1 className="sr">{summary(r)} at {r.hospital}</h1>
@@ -97,8 +99,9 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
   );
 }
 
-function Review({ id, organ }: { id: number; organ: boolean }) {
-  return (
+async function Review({ id, organ }: { id: number; organ: boolean }) {
+  const tr = await getSay();
+  return tr(
     <section className="panel">
       <h2>Is this request real?</h2>
       <p>Check the patient and the need against your records. {organ
@@ -121,10 +124,11 @@ function Review({ id, organ }: { id: number; organ: boolean }) {
 }
 
 async function DonorPanel({ r, user, live }: { r: FullRequest; user: User | null; live: boolean }) {
+  const tr = await getSay();
   const kind = r.kind;
   const product = KIND[kind].title.toLowerCase();
   const groups = isBloodKind(kind) ? donorsFor(r.blood_group!, kind).join(", ") : null;
-  if (!user) return live ? (
+  if (!user) return tr(live ? (
     <section className="panel">
       <h2>Can you help?</h2>
       <p>{groups
@@ -132,7 +136,7 @@ async function DonorPanel({ r, user, live }: { r: FullRequest; user: User | null
         : "You give it directly to the hospital, which records it for the patient."}</p>
       <div className="row"><Link href={withNext("/register?role=donor", `/requests/${r.id}`)} className="btn">Become a donor</Link><Link href={withNext("/login", `/requests/${r.id}`)} className="btn btn-ghost">Log in</Link></div>
     </section>
-  ) : null;
+  ) : null);
   if (user.role !== "donor") return null;
 
   const db = await getDb();
@@ -140,12 +144,12 @@ async function DonorPanel({ r, user, live }: { r: FullRequest; user: User | null
   const active = await db.query<{ request_id: number; code: string; kind: Kind; quantity: number } & Visit>(
     `select request_id, code, kind, quantity, visit_on, visit_part from pledges where donor_id = $1 and status = 'pledged'`, [user.id]);
   const here = active.find((p) => p.request_id === r.id);
-  if (here) return <Ticket r={r} code={here.code} quantity={here.quantity} visit={here} />;
+  if (here) return tr(<Ticket r={r} code={here.code} quantity={here.quantity} visit={here} />);
   if (!live) return null;
 
   const left = r.units - r.units_filled - r.pledged;
   const blocked = left <= 0 ? "Enough donors have already offered. Thank you." : bloodBlock();
-  if (blocked) return <section className="panel"><p>{blocked}</p></section>;
+  if (blocked) return tr(<section className="panel"><p>{blocked}</p></section>);
 
   function bloodBlock(): string | null {
     if (!isBloodKind(kind)) return null;
@@ -160,7 +164,7 @@ async function DonorPanel({ r, user, live }: { r: FullRequest; user: User | null
   }
 
   const listed = (await offersOf(db, user.id)).filter((o) => o.kind === kind && (kind !== "funds" || o.currency === r.currency));
-  return (
+  return tr(
     <section className="panel">
       <h2>You can help this patient</h2>
       <ActionForm action={acceptAction}>
@@ -196,10 +200,11 @@ type Visit = { visit_on: string | null; visit_part: VisitPart | null };
 
 const PARTS = VISIT_PARTS.map((p): [string, string] => [p, p[0].toUpperCase() + p.slice(1)]);
 
-function VisitFields({ r, visit }: { r: FullRequest; visit?: Visit }) {
+async function VisitFields({ r, visit }: { r: FullRequest; visit?: Visit }) {
+  const tr = await getSay();
   // The donor's own today may already be a day ahead, but never later than the last day.
   const now = todayAtEarliest() > r.needed_by! ? r.needed_by! : todayAtEarliest();
-  return (
+  return tr(
     <div className="grid2 full">
       <Field label="Day you will come" name="visit_on" type="date" min={todayAtLatest()} max={r.needed_by!} defaultValue={visit?.visit_on ?? now} />
       <Select label="Time of day" name="visit_part" options={PARTS} defaultValue={visit?.visit_part ?? ""} hint="Call the hospital for its opening hours" />
@@ -207,9 +212,10 @@ function VisitFields({ r, visit }: { r: FullRequest; visit?: Visit }) {
   );
 }
 
-function Ticket({ r, code, quantity, visit }: { r: FullRequest; code: string; quantity: number; visit: Visit }) {
+async function Ticket({ r, code, quantity, visit }: { r: FullRequest; code: string; quantity: number; visit: Visit }) {
+  const tr = await getSay();
   const blood = isBloodKind(r.kind);
-  return (
+  return tr(
     <section className="ticket">
       <p>Show this code at the hospital {r.kind === "funds" ? "cash desk" : "desk"}</p>
       <strong className="code">{code}</strong>
@@ -236,8 +242,9 @@ function Ticket({ r, code, quantity, visit }: { r: FullRequest; code: string; qu
   );
 }
 
-function Donors({ r, pledges, showContact }: { r: FullRequest; pledges: PledgeRow[]; showContact: boolean }) {
-  return (
+async function Donors({ r, pledges, showContact }: { r: FullRequest; pledges: PledgeRow[]; showContact: boolean }) {
+  const tr = await getSay();
+  return tr(
     <section>
       <h2>Donors</h2>
       <ul className="rows">
@@ -259,13 +266,14 @@ function Donors({ r, pledges, showContact }: { r: FullRequest; pledges: PledgeRo
 }
 
 async function Supply({ r, live }: { r: FullRequest; live: boolean }) {
+  const tr = await getSay();
   const waiting = live ? await waitingDonors(await getDb(), r) : 0;
   const offers = live && !isBloodKind(r.kind) ? await offersFor(await getDb(), r) : [];
   const stock = r.kind === "blood" ? await stockOf(r.hospital_id) : {};
   // Exact group first, O- last.
   const usable = r.kind !== "blood" ? [] : donorsFor(r.blood_group!).filter((g) => stock[g]).reverse()
     .sort((a, b) => Number(b === r.blood_group) - Number(a === r.blood_group));
-  return (
+  return tr(
     <section className="panel">
       <h2>Find more donors</h2>
       {live && (waiting > 0 ? (
@@ -304,9 +312,11 @@ async function Supply({ r, live }: { r: FullRequest; live: boolean }) {
   );
 }
 
-function Share({ r }: { r: FullRequest }) {
-  const text = `${summary(r)} needed at ${r.hospital}, ${r.city}. ${dueText(r.needed_by)}. The hospital has confirmed this request: ${siteUrl()}/requests/${r.id}`;
-  return (
+async function Share({ r }: { r: FullRequest }) {
+  const tr = await getSay();
+  const t = await getT();
+  const text = `${t(`${summary(r)} needed at ${r.hospital}, ${r.city}. ${dueText(r.needed_by)}. The hospital has confirmed this request:`)} ${siteUrl()}/requests/${r.id}`;
+  return tr(
     <p><a className="btn btn-ghost" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">Share on WhatsApp</a></p>
   );
 }

@@ -1,3 +1,4 @@
+import { getSay, getT } from "@/lib/i18n/server";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
@@ -25,14 +26,16 @@ const SCREENS: Record<Role, Record<string, View>> = {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { view } = await params;
   const user = await currentUser();
-  return { title: user ? VIEWS[user.role].find(([path]) => path === view)?.[1] : undefined };
+  const title = user && VIEWS[user.role].find(([path]) => path === view)?.[1];
+  return { title: title && (await getT())(title) };
 }
 
 export default async function DashboardView({ params }: Props) {
+  const tr = await getSay();
   const user = await requireUser();
   const { view } = await params;
   if (!Object.hasOwn(SCREENS[user.role], view) || (view === "staff" && user.staff)) notFound();
   if (user.role === "hospital" && (await hospitalStatus(user.id)) !== "verified") redirect("/dashboard");
   const Screen = SCREENS[user.role][view];
-  return <Screen user={user} />;
+  return tr(<Screen user={user} />);
 }

@@ -1,16 +1,18 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import * as account from "@/lib/account";
-import { endSession, requireOwner, requireUser, startSession, waitingLogin, type SessionUser } from "@/lib/auth";
+import { currentUser, endSession, requireOwner, requireUser, startSession, waitingLogin, type SessionUser } from "@/lib/auth";
 import { runDaily } from "@/lib/daily";
 import { getDb, isDemo, type DB } from "@/lib/db";
 import { alertLink, plural, showDate } from "@/lib/format";
 import { deliverAlerts, mailOn } from "@/lib/mail";
 import { DEMO_ACCOUNTS, DEMO_PASSWORD, isDemoAccount, resetStory } from "@/lib/seed";
+import { getLang, LANG_COOKIE } from "@/lib/i18n/server";
+import { isLang, type Lang } from "@/lib/i18n/translate";
 import { TOUR } from "@/lib/tour";
 import { safeNext, withNext } from "@/lib/next";
 import * as opd from "@/lib/opd";
@@ -69,8 +71,10 @@ export async function registerAction(_: FormState, form: FormData): Promise<Form
     // Generous, because a donation drive can sign up many people from one network.
     await service.limit(db, `signup:${await visitorIp()}`, 60, 60);
     const id = await service.register(db, fieldsOf(form));
+    const lang = await getLang();
+    await service.setLanguage(db, id, lang);
     await startSession({ userId: id, staffId: null });
-    if (mailOn()) after(() => confirmLater(db, { id, email: String(form.get("email")).trim().toLowerCase() }, safeNext(form.get("next"))));
+    if (mailOn()) after(() => confirmLater(db, { id, lang, email: String(form.get("email")).trim().toLowerCase() }, safeNext(form.get("next"))));
   });
   if (state.error) return state;
   redirect(safeNext(form.get("next")) ?? "/dashboard");
@@ -138,12 +142,22 @@ export async function demoLoginAction(_: FormState, form: FormData): Promise<For
   redirect(TOUR.some((t) => t.steps.some(([path]) => path === to)) ? String(to) : "/dashboard");
 }
 
+/** Switches the language of the page someone is on, and of the emails they get. */
+export async function languageAction(form: FormData) {
+  const lang = form.get("lang");
+  if (!isLang(lang)) return;
+  (await cookies()).set(LANG_COOKIE, lang, { path: "/", maxAge: 365 * 86400, sameSite: "lax" });
+  const user = await currentUser();
+  if (user && !user.staff) await service.setLanguage(await getDb(), user.id, lang);
+  revalidatePath("/", "layout");
+}
+
 export async function logoutAction() {
   await endSession();
   redirect("/");
 }
 
-async function confirmLater(db: DB, user: { id: number; email: string }, next?: string) {
+async function confirmLater(db: DB, user: { id: number; email: string; lang: Lang }, next?: string) {
   await account.sendConfirmation(db, user, next).catch((e: Error) => console.error("Confirmation email failed:", e.message));
 }
 
@@ -152,7 +166,7 @@ export async function resendConfirmationAction(_: FormState, _form: FormData): P
   return attempt(async () => {
     if (!mailOn()) throw new service.UserError("Email is not set up on this site yet.");
     if (user.confirmed) return "Your email is already confirmed.";
-    await account.sendConfirmation(await getDb(), user);
+    await account.sendConfirmation(await getDb(), { ...user, lang: await getLang() });
     return `We sent a link to ${user.email}.`;
   });
 }
@@ -195,7 +209,8 @@ export async function changeLoginAction(_: FormState, form: FormData): Promise<F
     await service.changeLogin(db, user, fieldsOf(form));
     await startSession({ userId: user.id, staffId: null });
     const email = String(form.get("email")).trim().toLowerCase();
-    if (mailOn() && email !== user.email) after(() => confirmLater(db, { id: user.id, email }));
+    const lang = await getLang();
+    if (mailOn() && email !== user.email) after(() => confirmLater(db, { id: user.id, lang, email }));
     return "Login details saved. Your other devices were logged out.";
   });
 }

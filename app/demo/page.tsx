@@ -1,3 +1,4 @@
+import { getSay, titled } from "@/lib/i18n/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
@@ -5,11 +6,12 @@ import { isDemo } from "@/lib/db";
 import { STORY_STEPS, TOUR } from "@/lib/tour";
 import { demoLoginAction } from "../actions";
 
-export const metadata = { title: "See every feature" };
+export const generateMetadata = titled("See every feature");
 
-export default function Demo() {
+export default async function Demo() {
+  const tr = await getSay();
   if (!isDemo()) notFound();
-  return (
+  return tr(
     <div className="tour">
       <h1>See every feature</h1>
       <p>Press anything to open it. You are logged in as that person at once. All people and hospitals here are invented.</p>

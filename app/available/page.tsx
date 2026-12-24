@@ -1,3 +1,4 @@
+import { getSay, titled } from "@/lib/i18n/server";
 import Link from "next/link";
 import { removeOfferAction } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
@@ -7,9 +8,10 @@ import { amount, KIND, OFFER_KINDS } from "@/lib/kinds";
 import { allOffers, offerCountries } from "@/lib/offers";
 import { countryName, isCountry } from "@/lib/places";
 
-export const metadata = { title: "Available help" };
+export const generateMetadata = titled("Available help");
 
 export default async function Available({ searchParams }: { searchParams: Promise<{ country?: string; kind?: string }> }) {
+  const tr = await getSay();
   const query = await searchParams;
   const country = isCountry(query.country) ? query.country : undefined;
   const kind = OFFER_KINDS.find((k) => k === query.kind);
@@ -17,7 +19,7 @@ export default async function Available({ searchParams }: { searchParams: Promis
   const [user, offers, countries] = await Promise.all([currentUser(), allOffers(db, { country, kind }), offerCountries(db)]);
   const options = countries.map((c): [string, string] => [c, countryName(c)]).sort((a, b) => a[1].localeCompare(b[1], "en"));
   const admin = user?.role === "admin";
-  return (
+  return tr(
     <section>
       <h1>Available help</h1>
       <p className="lead">What donors have ready to give, free of charge. Ask for it through the patient&apos;s hospital, which checks the need and contacts the donor. Never pay anyone for it.</p>

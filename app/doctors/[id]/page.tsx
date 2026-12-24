@@ -1,3 +1,4 @@
+import { getSay } from "@/lib/i18n/server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -25,6 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function Doctor({ params, searchParams }: Props) {
+  const tr = await getSay();
   const o = await find(params);
   if (!o) notFound();
   const db = await getDb();
@@ -33,7 +35,7 @@ export default async function Doctor({ params, searchParams }: Props) {
   const { move } = await searchParams;
   const moving = user && move ? (await placesOf(db, user.id)).find((p) => String(p.place_id) === move && p.opd_id === o.id && p.minutes && p.status === "booked") : undefined;
   const canBook = user?.role === "donor" || user?.role === "requester";
-  return (
+  return tr(
     <div className="medium">
       <header>
         <h1>{o.doctor}</h1>

@@ -1,3 +1,4 @@
+import { getSay } from "@/lib/i18n/server";
 import Link from "next/link";
 import { Progress } from "@/components/Label";
 import { getDb } from "@/lib/db";
@@ -8,13 +9,14 @@ import type { User } from "@/lib/service";
 import { LatestAlerts, RequestRows, STATUS, Tiles } from "./shared";
 
 export async function FamilyHome({ user }: { user: User }) {
+  const tr = await getSay();
   const items = await requestsBy("requester_id", user.id);
   const [n] = await (await getDb()).query<{ coming: number; received: number }>(
     `select (count(*) filter (where p.status = 'pledged'))::int coming, (count(*) filter (where p.status = 'donated'))::int received
      from pledges p join requests r on r.id = p.request_id where r.requester_id = $1`, [user.id]);
   const active = items.filter((r) => r.status === "pending" || r.status === "open");
   const pending = active.filter((r) => r.status === "pending").length;
-  return (
+  return tr(
     <>
       <div className="between">
         <div><h1>Hello, {user.name}</h1><p className="lead">Follow each request here, from the hospital&apos;s check to the last donation.</p></div>
@@ -46,8 +48,9 @@ export async function FamilyHome({ user }: { user: User }) {
 
 /** Everything one person has asked for. Donors can ask too. */
 export async function MyRequests({ user }: { user: User }) {
+  const tr = await getSay();
   const items = await requestsBy("requester_id", user.id);
-  return (
+  return tr(
     <section>
       <div className="between"><h1>Your requests</h1><Link href="/requests/new" className="btn">Ask for help</Link></div>
       {items.length ? <RequestRows items={items} />

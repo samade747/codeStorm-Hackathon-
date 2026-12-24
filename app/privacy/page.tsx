@@ -1,7 +1,10 @@
-export const metadata = { title: "Privacy notice" };
+import { getSay, titled } from "@/lib/i18n/server";
 
-export default function Privacy() {
-  return (
+export const generateMetadata = titled("Privacy notice");
+
+export default async function Privacy() {
+  const tr = await getSay();
+  return tr(
     <div className="medium prose">
       <h1>Privacy notice</h1>
       <p className="lead">Qatra holds health details, so it asks for as little as it can and shows them to as few people as it can.</p>
@@ -32,7 +35,7 @@ export default function Privacy() {
         <li>Alerts are deleted after one year.</li>
       </ul>
       <h2>Cookies</h2>
-      <p>We use one cookie, which keeps you logged in. There are no tracking cookies.</p>
+      <p>We use two cookies: one keeps you logged in, and one remembers your language. There are no tracking cookies.</p>
     </div>
   );
 }

@@ -17,7 +17,7 @@
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1rem/1.5 "Archivo Variable", system-ui, sans-serif; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1rem/1.5 "Archivo Variable", "Noto Naskh Arabic Variable", system-ui, sans-serif; }
 h1, h2 { font-stretch: 112%; line-height: 1.1; text-wrap: balance; margin: 0; }
 h1 { font-size: clamp(1.9rem, 4.5vw, 2.7rem); font-weight: 750; letter-spacing: -.02em; }
 h2 { font-size: 1.35rem; font-weight: 700; letter-spacing: -.01em; }
@@ -26,8 +26,8 @@ a { color: inherit; text-underline-offset: 3px; }
 small { font-size: .85rem; color: var(--soft); }
 :focus-visible { outline: 3px solid var(--abo-O); outline-offset: 2px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.skip { position: absolute; left: -999px; }
-.skip:focus { left: 1rem; top: 1rem; background: var(--card); padding: .5rem 1rem; z-index: 5; }
+.skip { position: absolute; inset-inline-start: 1rem; top: -99px; }
+.skip:focus { top: 1rem; background: var(--card); padding: .5rem 1rem; z-index: 5; }
 .muted { color: var(--soft); }
 .lead { font-size: 1.12rem; color: var(--soft); max-width: 52ch; }
 
@@ -38,7 +38,7 @@ small { font-size: .85rem; color: var(--soft); }
 .top nav a:not(.btn):hover { text-decoration: underline; }
 @media (max-width: 640px) { .top nav .wide-only { display: none; } }
 .logo { font-weight: 800; font-stretch: 118%; font-size: 1.25rem; text-decoration: none; white-space: nowrap; }
-.badge { background: var(--alarm); color: #fff; border-radius: 99px; font-size: .75rem; padding: .1rem .45rem; margin-left: .35rem; }
+.badge { background: var(--alarm); color: #fff; border-radius: 99px; font-size: .75rem; padding: .1rem .45rem; margin-inline-start: .35rem; }
 main { display: grid; gap: 3.5rem; padding-block: 1.5rem 4rem; min-height: 72vh; align-content: start; }
 main > *, section { min-width: 0; }
 section { display: grid; gap: 1rem; align-content: start; }
@@ -96,7 +96,7 @@ legend { font-weight: 600; padding: 0; margin-bottom: .6rem; }
 .card-code { font-size: 1.5rem; letter-spacing: .1em; }
 .tour { display: grid; gap: 1.25rem; max-width: 46rem; }
 .demo > fieldset, div.demo { display: grid; gap: .5rem; justify-items: stretch; }
-.demo button, .demo a { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding: .7rem .9rem; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); font: inherit; color: inherit; cursor: pointer; text-align: left; text-decoration: none; }
+.demo button, .demo a { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding: .7rem .9rem; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); font: inherit; color: inherit; cursor: pointer; text-align: start; text-decoration: none; }
 .demo button:hover, .demo a:hover { border-color: var(--ink); }
 .demo span { color: var(--soft); }
 
@@ -128,7 +128,7 @@ legend { font-weight: 600; padding: 0; margin-bottom: .6rem; }
 .label-lg .item-mark { font-size: clamp(1.7rem, 4.5vw, 2.6rem); min-height: 12rem; }
 .mark-kind { min-width: 60px; padding: .35rem .5rem; border: 1px solid var(--ink); border-radius: 3px; background: var(--card); font-weight: 700; font-size: .85rem; text-align: center; }
 .label-kind { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem .6rem; }
-.label-side { border-left: 2px solid var(--ink); padding: 1rem; display: flex; flex-direction: column; justify-content: space-between; gap: 1rem; }
+.label-side { border-inline-start: 2px solid var(--ink); padding: 1rem; display: flex; flex-direction: column; justify-content: space-between; gap: 1rem; }
 .label-foot { grid-column: 1 / -1; border-top: 2px solid var(--ink); padding: .8rem 1rem; display: grid; }
 .label-foot span { color: var(--soft); font-size: .95rem; }
 a.label:hover { box-shadow: 0 0 0 3px var(--ink); }
@@ -159,7 +159,7 @@ a.label:hover { box-shadow: 0 0 0 3px var(--ink); }
 .tabs a:hover { color: var(--ink); }
 .tabs a[aria-current] { color: var(--ink); border-color: var(--ink); }
 .count { font-weight: 650; }
-.steps, .rules { margin: 0; padding-left: 1.3rem; display: grid; gap: .8rem; max-width: 56ch; }
+.steps, .rules { margin: 0; padding-inline-start: 1.3rem; display: grid; gap: .8rem; max-width: 56ch; }
 .steps ::marker { font-weight: 750; }
 
 /* The dashboard: a side menu on a computer, one scrolling row of links on a phone */
@@ -204,7 +204,7 @@ a.label:hover { box-shadow: 0 0 0 3px var(--ink); }
 .held span:not(.mark, .mark *) { display: inline-flex; align-items: center; gap: .35rem; }
 .full { width: 100%; }
 .ticket details { width: 100%; }
-.ticket .stack { text-align: left; }
+.ticket .stack { text-align: start; }
 .certificate { display: grid; gap: 1.2rem; justify-items: center; text-align: center; background: var(--card); border: 2px solid var(--ink); border-radius: 6px; padding: clamp(2rem, 8vw, 4rem) 1.5rem; }
 .certificate::before { content: ""; justify-self: stretch; height: 16px; background: var(--alarm); }
 .gift { font-size: 1.5rem; font-weight: 750; }
@@ -222,7 +222,7 @@ summary { cursor: pointer; font-weight: 600; padding-block: .4rem; }
 details[open] summary { margin-bottom: .6rem; }
 .ticket { border: 2px solid var(--ink); justify-items: center; text-align: center; gap: .5rem; }
 .ticket fieldset { justify-items: center; }
-.code { font-size: clamp(2.4rem, 11vw, 4rem); font-weight: 800; font-stretch: 112%; letter-spacing: .12em; margin-right: -.12em; line-height: 1.2; }
+.code { font-size: clamp(2.4rem, 11vw, 4rem); font-weight: 800; font-stretch: 112%; letter-spacing: .12em; margin-inline-end: -.12em; line-height: 1.2; }
 .code-input { text-transform: uppercase; letter-spacing: .15em; font-weight: 700; }
 .person { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; align-items: center; }
 .person > div { display: grid; gap: .3rem; }
@@ -237,7 +237,7 @@ a.grow { text-decoration: none; }
 a.grow strong { text-decoration: underline; }
 .rows .urgency { align-self: center; }
 .num, .cell b { font-variant-numeric: tabular-nums; }
-.tag { font-weight: 600; font-size: .92rem; min-width: 6.5rem; text-align: right; }
+.tag { font-weight: 600; font-size: .92rem; min-width: 6.5rem; text-align: end; }
 .stock { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr)); }
 .cell { display: grid; grid-template-columns: auto 1fr; gap: .8rem; align-items: center; background: var(--card); border: 1px solid var(--rule); border-radius: 6px; padding: .8rem; }
 .cell b { font-size: 1.6rem; }
@@ -257,15 +257,25 @@ a.grow strong { text-decoration: underline; }
 .alerts a:hover { text-decoration: underline; }
 .alerts time { color: var(--soft); font-size: .88rem; }
 .unread { box-shadow: inset 4px 0 0 var(--alarm); }
+[dir="rtl"] .unread { box-shadow: inset -4px 0 0 var(--alarm); }
 .unread a { font-weight: 650; }
 @media (max-width: 480px) {
-  .tag { text-align: left; min-width: 0; }
+  .tag { text-align: start; min-width: 0; }
   .mark-abo { font-size: 4.4rem; }
 }
-.prose ul { margin: 0; padding-left: 1.3rem; display: grid; gap: .6rem; max-width: 62ch; }
+.prose ul { margin: 0; padding-inline-start: 1.3rem; display: grid; gap: .6rem; max-width: 62ch; }
 
 /* A white frame keeps the code readable for a phone camera. */
 .qr { background: #fff; padding: 10px; border-radius: 6px; }
 .secret { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.story { margin: 0; padding-left: 1.4rem; display: grid; gap: .4rem; }
+.story { margin: 0; padding-inline-start: 1.4rem; display: grid; gap: .4rem; }
 .story li::marker { font-weight: 700; }
+
+/* Urdu: letters join, so they are never spaced out, and they need taller lines. */
+:root:lang(ur) * { letter-spacing: 0; }
+body:lang(ur) { line-height: 1.8; }
+h1:lang(ur), h2:lang(ur) { line-height: 1.5; }
+/* Phone numbers, codes and blood groups keep their own direction. */
+[dir="rtl"] a[href^="tel:"], [dir="rtl"] .code, [dir="rtl"] .card-code, [dir="rtl"] .mark, [dir="rtl"] input:is([type="tel"], [type="email"], [type="password"], .code-input) { direction: ltr; unicode-bidi: isolate; }
+[dir="rtl"] time { unicode-bidi: isolate; }
+[dir="rtl"] input:is([type="tel"], [type="email"], [type="password"]) { text-align: right; }

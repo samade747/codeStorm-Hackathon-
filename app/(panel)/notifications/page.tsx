@@ -1,15 +1,17 @@
+import { getSay, titled } from "@/lib/i18n/server";
 import { ActionForm } from "@/components/ActionForm";
 import { AlertList } from "@/components/panels/shared";
 import { requireUser } from "@/lib/auth";
 import { alertsFor } from "@/lib/queries";
 import { markReadAction } from "@/app/actions";
 
-export const metadata = { title: "Alerts" };
+export const generateMetadata = titled("Alerts");
 
 export default async function Notifications() {
+  const tr = await getSay();
   const user = await requireUser();
   const rows = await alertsFor(user.id, 50);
-  return (
+  return tr(
     <div className="medium">
       <div className="between">
         <h1>Alerts</h1>

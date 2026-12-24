@@ -1,15 +1,17 @@
 "use client";
 
+import { useSay } from "@/lib/i18n/client";
 import { useState } from "react";
 import { DAYS, showDate } from "@/lib/format";
 import type { OpenDay } from "@/lib/opd";
 
 /** A day, then one of the times still free on it. */
 export function TimePicker({ days, start }: { days: OpenDay[]; start?: string }) {
+  const tr = useSay();
   const [chosen, setDay] = useState(start ?? days[0].day);
   // The list is refreshed after each booking, and the chosen day may have filled up.
   const open = days.find((d) => d.day === chosen) ?? days[0];
-  return (
+  return tr(
     <>
       <label className="field">
         <span>Day</span>

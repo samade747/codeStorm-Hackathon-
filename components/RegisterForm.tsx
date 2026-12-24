@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/lib/i18n/client";
 import { useState, useSyncExternalStore } from "react";
 import { FACILITY } from "@/lib/places";
 import { registerAction } from "@/app/actions";
@@ -18,10 +19,11 @@ const never = () => () => {};
 export function RegisterForm({ countries, currencies, zones, today, initial, next }: {
   countries: [string, string][]; currencies: [string, string][]; zones: [string, string][]; today: string; initial: string; next?: string;
 }) {
+  const tr = useSay();
   const [role, setRole] = useState(ROLES.some((r) => r.id === initial) ? initial : "donor");
   // Unknown while the server draws the page, then filled in by the browser.
   const zone = useSyncExternalStore(never, () => Intl.DateTimeFormat().resolvedOptions().timeZone, () => "");
-  return (
+  return tr(
     <ActionForm action={registerAction} className="stack">
       {next && <input type="hidden" name="next" value={next} />}
       <div className="roles" role="radiogroup" aria-label="Account type">

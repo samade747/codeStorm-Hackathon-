@@ -1,3 +1,4 @@
+import { getSay } from "@/lib/i18n/server";
 import Link from "next/link";
 import { GroupMark, RequestLabel } from "@/components/Label";
 import { currentUser } from "@/lib/auth";
@@ -8,6 +9,7 @@ import { countryName, isCountry } from "@/lib/places";
 import { openCountries, openRequests, suits } from "@/lib/queries";
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ group?: string; kind?: string; country?: string }> }) {
+  const tr = await getSay();
   const query = await searchParams;
   const kind = isKind(query.kind) && query.kind !== "organ" ? query.kind : undefined;
   const showGroups = !kind || isBloodKind(kind);
@@ -23,7 +25,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ g
   const shown = all.filter((r) => (!kind || r.kind === kind) && (!group || (isBloodKind(r.kind) && suits(r, group))));
   const top = all[0];
 
-  return (
+  return tr(
     <>
       <section className="hero">
         <div>

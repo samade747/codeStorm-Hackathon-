@@ -1,3 +1,4 @@
+import { getSay } from "@/lib/i18n/server";
 import Link from "next/link";
 import type { Group } from "@/lib/blood";
 import { dueText, URGENCY } from "@/lib/format";
@@ -10,9 +11,10 @@ export type PublicRequest = Pick<BloodRequest, "id" | "kind" | "item" | "currenc
 };
 
 /** The group as printed on a blood bag: solid letters for Rh positive, outlined for negative. */
-export function GroupMark({ group, size = "md" }: { group: Group; size?: "sm" | "md" | "lg" }) {
+export async function GroupMark({ group, size = "md" }: { group: Group; size?: "sm" | "md" | "lg" }) {
+  const tr = await getSay();
   const negative = group.endsWith("-");
-  return (
+  return tr(
     <span className={`mark mark-${size} abo-${group.slice(0, -1)} ${negative ? "neg" : "pos"}`}>
       <span className="mark-abo" aria-hidden>{group.slice(0, -1)}</span>
       <span className="mark-rh" aria-hidden>{size === "sm" ? (negative ? "−" : "+") : `Rh ${negative ? "negative" : "positive"}`}</span>
@@ -23,10 +25,11 @@ export function GroupMark({ group, size = "md" }: { group: Group; size?: "sm" | 
 
 type Labelled = Pick<PublicRequest, "kind" | "item" | "currency" | "blood_group" | "units" | "units_filled" | "pledged">;
 
-export function Progress({ r }: { r: Labelled }) {
-  if (r.kind === "organ") return <p className="units">{r.item}</p>;
+export async function Progress({ r }: { r: Labelled }) {
+  const tr = await getSay();
+  if (r.kind === "organ") return tr(<p className="units">{r.item}</p>);
   const coming = Math.min(r.pledged, r.units - r.units_filled);
-  return (
+  return tr(
     <div className="units">
       {isBloodKind(r.kind) ? (
         <div className="units-row" aria-hidden>
@@ -48,8 +51,9 @@ export function Progress({ r }: { r: Labelled }) {
 const strip = (r: Labelled) => (r.blood_group ? `abo-${r.blood_group.slice(0, -1)}` : "abo-none");
 
 /** The three ruled parts of a label, shared by the linked card and the request page. */
-export function LabelFace({ r, size = "md", where, note }: { r: PublicRequest; size?: "md" | "lg"; where: string; note?: string }) {
-  return (
+export async function LabelFace({ r, size = "md", where, note }: { r: PublicRequest; size?: "md" | "lg"; where: string; note?: string }) {
+  const tr = await getSay();
+  return tr(
     <>
       {r.blood_group ? <GroupMark group={r.blood_group} size={size} /> : <span className="item-mark">{summary(r)}</span>}
       <div className="label-side">
@@ -70,8 +74,9 @@ export function LabelFace({ r, size = "md", where, note }: { r: PublicRequest; s
 
 export const labelClass = (r: Labelled, size: "md" | "lg") => `label label-${size} ${strip(r)}`;
 
-export function RequestLabel({ r, size = "md", exact }: { r: PublicRequest; size?: "md" | "lg"; exact?: boolean }) {
-  return (
+export async function RequestLabel({ r, size = "md", exact }: { r: PublicRequest; size?: "md" | "lg"; exact?: boolean }) {
+  const tr = await getSay();
+  return tr(
     <Link href={`/requests/${r.id}`} className={labelClass(r, size)}>
       <LabelFace r={r} size={size} where={`${r.city}, ${countryName(r.country)}`} note={exact ? "Exact match for you" : undefined} />
     </Link>
@@ -79,5 +84,7 @@ export function RequestLabel({ r, size = "md", exact }: { r: PublicRequest; size
 }
 
 /** The small square at the start of a list row. */
-export const RowMark = ({ r }: { r: Pick<PublicRequest, "kind" | "blood_group"> }) =>
-  r.blood_group ? <GroupMark group={r.blood_group} size="sm" /> : <span className="mark-kind">{KIND[r.kind].title}</span>;
+export const RowMark = async ({ r }: { r: Pick<PublicRequest, "kind" | "blood_group"> }) => {
+  const tr = await getSay();
+  return tr(r.blood_group ? <GroupMark group={r.blood_group} size="sm" /> : <span className="mark-kind">{KIND[r.kind].title}</span>);
+};

@@ -2,6 +2,7 @@
 import { withNext } from "./next";
 import { createHash, randomBytes } from "node:crypto";
 import type { DB } from "./db";
+import type { Lang } from "./i18n/translate";
 import { sendMail } from "./mail";
 import { hashPassword } from "./password";
 import { closeRequest, limit, log, newPassword, UserError, verifyPassword, withdrawPledge, type Fields, type User } from "./service";
@@ -31,10 +32,10 @@ async function redeem(db: DB, token: unknown, purpose: Purpose): Promise<number>
   return row.user_id;
 }
 
-export async function sendConfirmation(db: DB, user: { id: number; email: string }, next?: string) {
+export async function sendConfirmation(db: DB, user: { id: number; email: string; lang: Lang }, next?: string) {
   await limit(db, `confirm:${user.id}`, 5, 60);
   const link = await issueLink(db, user, "confirm", 48, next);
-  await sendMail(user.email, "Confirm your email for Qatra",
+  await sendMail(user.email, user.lang, "Confirm your email for Qatra",
     `Confirm this address so that you can ask for help, book a visit, donate and get alerts:\n\n${link}\n\nThe link works for 48 hours. If you did not sign up, ignore this email.\n`);
 }
 
@@ -46,11 +47,11 @@ export async function confirmEmail(db: DB, token: unknown) {
 /** Never says whether the account exists. */
 export async function sendReset(db: DB, emailInput: unknown) {
   const email = String(emailInput ?? "").trim().toLowerCase().slice(0, 200);
-  const [user] = await db.query<{ id: number; email: string }>(`select id, email from users where email = $1`, [email]);
+  const [user] = await db.query<{ id: number; email: string; lang: Lang }>(`select id, email, lang from users where email = $1`, [email]);
   if (!user) return;
   await limit(db, `reset:${email}`, 3, 60);
   const link = await issueLink(db, user, "reset", 1);
-  await sendMail(user.email, "Choose a new password for Qatra",
+  await sendMail(user.email, user.lang, "Choose a new password for Qatra",
     `Use this link to choose a new password:\n\n${link}\n\nThe link works for one hour. If you did not ask for it, ignore this email and your password stays the same.\n`);
 }
 

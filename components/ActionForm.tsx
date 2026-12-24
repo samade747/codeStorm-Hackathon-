@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/lib/i18n/client";
 import { startTransition, useActionState, type ReactNode } from "react";
 import type { FormState } from "@/app/actions";
 
@@ -9,8 +10,9 @@ type Action = (state: FormState, form: FormData) => Promise<FormState>;
 export function ActionForm({ action, children, className, confirm }: {
   action: Action; children: ReactNode; className?: string; confirm?: string;
 }) {
+  const tr = useSay();
   const [state, dispatch, pending] = useActionState(action, {});
-  return (
+  return tr(
     <form
       action={dispatch}
       className={className}

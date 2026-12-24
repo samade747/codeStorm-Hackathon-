@@ -1,3 +1,4 @@
+import { getSay } from "@/lib/i18n/server";
 import Link from "next/link";
 import { addStaffAction, checkInAction, openOrganCardAction, removeStaffAction, staffPasswordAction, stockAction } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
@@ -20,8 +21,9 @@ const LOW = 5;
 const MONTH = 30 * 86400_000;
 
 export async function HospitalHome({ user, code }: { user: SessionUser; code?: string }) {
+  const tr = await getSay();
   const status = await hospitalStatus(user.id);
-  if (status !== "verified") return (
+  if (status !== "verified") return tr(
     <>
       <h1>{user.name}</h1>
       <p className="empty">{status === "pending"
@@ -45,7 +47,7 @@ export async function HospitalHome({ user, code }: { user: SessionUser; code?: s
   const visit = code ? await findVisit(await getDb(), user.id, code) : undefined;
   const finished = !!code && !visit && (await visitFinished(await getDb(), user.id, code));
 
-  return (
+  return tr(
     <>
       <div className="between">
         <h1>{user.name}</h1>
@@ -88,11 +90,12 @@ export async function HospitalHome({ user, code }: { user: SessionUser; code?: s
 }
 
 export async function HospitalRequests({ user }: { user: User }) {
+  const tr = await getSay();
   const items = await requestsBy("hospital_id", user.id);
   const pending = items.filter((r) => r.status === "pending");
   const open = items.filter((r) => r.status === "open");
   const past = items.filter((r) => r.status !== "pending" && r.status !== "open");
-  return (
+  return tr(
     <>
       <div className="between">
         <h1>Requests</h1>
@@ -109,9 +112,10 @@ export async function HospitalRequests({ user }: { user: User }) {
 }
 
 export async function HospitalDonations({ user }: { user: User }) {
+  const tr = await getSay();
   const coming = await donorsAt(user.id, "pledged");
   const received = await donorsAt(user.id, "donated");
-  return (
+  return tr(
     <>
       <div className="between"><h1>Donations</h1><a href="/export/donations" className="btn btn-ghost" download>Download as a spreadsheet</a></div>
       <section>
@@ -142,9 +146,10 @@ export async function HospitalDonations({ user }: { user: User }) {
 }
 
 export async function HospitalStock({ user }: { user: User }) {
+  const tr = await getSay();
   const stock = await stockOf(user.id);
   const others = await stockElsewhere(user);
-  return (
+  return tr(
     <>
     <section>
       <h1>Blood stock</h1>
@@ -183,8 +188,9 @@ export async function HospitalStock({ user }: { user: User }) {
 }
 
 export async function HospitalActivity({ user }: { user: User }) {
+  const tr = await getSay();
   const items = await activityOf(user.id);
-  return (
+  return tr(
     <section>
       <h1>Activity</h1>
       <p className="lead">Who did what at your hospital.</p>
@@ -194,8 +200,9 @@ export async function HospitalActivity({ user }: { user: User }) {
 }
 
 export async function HospitalStaff({ user }: { user: User }) {
+  const tr = await getSay();
   const staff = await staffOf(user.id);
-  return (
+  return tr(
     <>
       <section>
         <h1>Staff</h1>
@@ -237,9 +244,10 @@ export async function HospitalStaff({ user }: { user: User }) {
 }
 
 /** Stays mounted after recording, so that staff see the confirmation. */
-function Desk({ code, visit, finished }: { code: string; visit?: DeskVisit; finished: boolean }) {
+async function Desk({ code, visit, finished }: { code: string; visit?: DeskVisit; finished: boolean }) {
+  const tr = await getSay();
   const goods = visit && !isBloodKind(visit.kind);
-  return (
+  return tr(
     <ActionForm action={checkInAction}>
       {visit ? (
         <>

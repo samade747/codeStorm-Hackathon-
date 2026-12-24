@@ -1,3 +1,4 @@
+import { getSay, titled } from "@/lib/i18n/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
@@ -9,13 +10,14 @@ import { mailOn } from "@/lib/mail";
 import { DEMO_ACCOUNTS } from "@/lib/seed";
 import { demoLoginAction, loginAction } from "../actions";
 
-export const metadata = { title: "Log in" };
+export const generateMetadata = titled("Log in");
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ reset?: string; next?: string }> }) {
+  const tr = await getSay();
   const query = await searchParams;
   const next = safeNext(query.next);
   if (await currentUser()) redirect(next ?? "/dashboard");
-  return (
+  return tr(
     <div className="narrow">
       <h1>Log in</h1>
       {query.reset && <p className="msg msg-ok">Your new password is saved. Log in with it.</p>}

@@ -1,3 +1,4 @@
+import { getSay, titled } from "@/lib/i18n/server";
 import Link from "next/link";
 import { opdFacts } from "@/components/panels/opd";
 import { getDb } from "@/lib/db";
@@ -6,9 +7,10 @@ import { findDoctors, openTimes } from "@/lib/opd";
 import { countryName, isCountry } from "@/lib/places";
 import { placeCountries } from "@/lib/queries";
 
-export const metadata = { title: "Find a doctor" };
+export const generateMetadata = titled("Find a doctor");
 
 export default async function Doctors({ searchParams }: { searchParams: Promise<{ country?: string; q?: string }> }) {
+  const tr = await getSay();
   const query = await searchParams;
   const country = isCountry(query.country) ? query.country : undefined;
   const words = typeof query.q === "string" ? query.q.trim().slice(0, 80) : "";
@@ -16,7 +18,7 @@ export default async function Doctors({ searchParams }: { searchParams: Promise<
   const [doctors, countries] = await Promise.all([findDoctors(db, { country, words }), placeCountries()]);
   const times = await openTimes(db, doctors, 1);
   const options = countries.map((c): [string, string] => [c, countryName(c)]).sort((a, b) => a[1].localeCompare(b[1], "en"));
-  return (
+  return tr(
     <section>
       <h1>Find a doctor</h1>
       <p className="lead">Choose a doctor and book the time that suits you. In an emergency, go to the nearest hospital instead.</p>

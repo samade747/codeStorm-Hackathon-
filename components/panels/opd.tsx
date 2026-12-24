@@ -1,3 +1,4 @@
+import { getSay } from "@/lib/i18n/server";
 import Link from "next/link";
 import { cancelBookingAction, removeOpdAction, saveOpdAction } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
@@ -13,8 +14,9 @@ export const opdTitle = (o: Pick<Opd, "name" | "doctor">) => `${o.name}${o.docto
 export const opdFacts = (o: Pick<OpdRow, "days" | "starts" | "ends" | "fee" | "currency" | "slot_minutes">) =>
   `${showDays(o.days)}, ${o.starts} to ${o.ends}.${o.slot_minutes ? ` ${o.slot_minutes} minutes each.` : ""} ${o.fee ? `Fee ${o.currency} ${count(o.fee)}` : "No fee"}.`;
 
-function OpdFields({ opd, currency, timed = !!opd?.slot_minutes }: { opd?: Opd; currency: string; timed?: boolean }) {
-  return (
+async function OpdFields({ opd, currency, timed = !!opd?.slot_minutes }: { opd?: Opd; currency: string; timed?: boolean }) {
+  const tr = await getSay();
+  return tr(
     <>
       <div className="grid2">
         {timed && <Field label="Doctor" name="doctor" maxLength={80} placeholder="Dr Nadia Karim" defaultValue={opd?.doctor} />}
@@ -34,12 +36,13 @@ function OpdFields({ opd, currency, timed = !!opd?.slot_minutes }: { opd?: Opd; 
 }
 
 export async function HospitalOpds({ user }: { user: User }) {
+  const tr = await getSay();
   const db = await getDb();
   const opds = await opdsOf(db, user.id);
   const [h] = await db.query<{ currency: string; time_zone: string }>(`select currency, time_zone from hospitals where user_id = $1`, [user.id]);
   const now = clock(h.time_zone);
   const queues = await Promise.all(opds.map((o) => queueOf(db, o.id, now.day)));
-  return (
+  return tr(
     <>
       <section>
         <div className="between"><h1>Doctors and OPD</h1><a href="/export/appointments" className="btn btn-ghost" download>Download as a spreadsheet</a></div>
@@ -90,10 +93,11 @@ export async function HospitalOpds({ user }: { user: User }) {
 const PLACE: Record<AppointmentStatus, string> = { booked: "Booked", called: "Go in now", seen: "Seen", missed: "Missed", cancelled: "Cancelled" };
 
 export async function MyAppointments({ user }: { user: User }) {
+  const tr = await getSay();
   const places = await placesOf(await getDb(), user.id);
   const upcoming = places.filter((p) => (p.status === "booked" || p.status === "called") && p.day >= clock(p.time_zone).day).reverse();
   const past = places.filter((p) => !upcoming.includes(p));
-  return (
+  return tr(
     <>
       <section>
         <div className="between"><h1>Appointments</h1><div className="row"><Link href="/doctors" className="btn">Find a doctor</Link><Link href="/hospitals" className="btn btn-ghost">Get an OPD token</Link></div></div>
@@ -113,11 +117,12 @@ export async function MyAppointments({ user }: { user: User }) {
   );
 }
 
-function Place({ p }: { p: MyPlace }) {
+async function Place({ p }: { p: MyPlace }) {
+  const tr = await getSay();
   const now = clock(p.time_zone);
   const today = p.day === now.day;
   const at = p.due || expectedTime(p, p.token);
-  return (
+  return tr(
     <article className="panel">
       <div className="between"><strong>{p.patient_name}</strong><span className={p.status === "called" ? "urgency critical" : ""}>{today && p.status === "booked" ? "Today" : PLACE[p.status]}</span></div>
       <p className="token"><small>{p.minutes ? "Time" : "Token"}</small><b>{p.minutes ? p.due : p.token}</b></p>

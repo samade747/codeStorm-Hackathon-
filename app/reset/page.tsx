@@ -1,13 +1,15 @@
+import { getSay, titled } from "@/lib/i18n/server";
 import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
 import { Field } from "@/components/fields";
 import { resetAction } from "../actions";
 
-export const metadata = { title: "Choose a new password" };
+export const generateMetadata = titled("Choose a new password");
 
 export default async function Reset({ searchParams }: { searchParams: Promise<{ token?: string }> }) {
+  const tr = await getSay();
   const { token = "" } = await searchParams;
-  return (
+  return tr(
     <div className="narrow">
       <h1>Choose a new password</h1>
       <ActionForm action={resetAction} className="stack">

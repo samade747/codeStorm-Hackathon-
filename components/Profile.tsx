@@ -1,3 +1,4 @@
+import { getSay } from "@/lib/i18n/server";
 import Link from "next/link";
 import { removeOfferAction } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
@@ -8,8 +9,9 @@ import { count, KIND, amount, summary } from "@/lib/kinds";
 import type { Given, Offer, Received } from "@/lib/offers";
 
 /** What a donor has available, with the amount left. */
-export function OfferRows({ offers, own }: { offers: Offer[]; own?: boolean }) {
-  return (
+export async function OfferRows({ offers, own }: { offers: Offer[]; own?: boolean }) {
+  const tr = await getSay();
+  return tr(
     <ul className="rows">{offers.map((o) => (
       <li key={o.id}>
         <span className="mark-kind">{KIND[o.kind].title}</span>
@@ -27,8 +29,9 @@ export function OfferRows({ offers, own }: { offers: Offer[]; own?: boolean }) {
 }
 
 /** What a donor gave. A hospital does not get a link to the donor's certificate. */
-export function GivenRows({ given, own }: { given: Given[]; own?: boolean }) {
-  return (
+export async function GivenRows({ given, own }: { given: Given[]; own?: boolean }) {
+  const tr = await getSay();
+  return tr(
     <ul className="rows">{given.map((g) => (
       <li key={g.id}>
         <RowMark r={{ kind: g.kind, blood_group: g.blood_group && ["blood", "platelets", "plasma"].includes(g.kind) ? (g.blood_group as Group) : null }} />
@@ -41,8 +44,9 @@ export function GivenRows({ given, own }: { given: Given[]; own?: boolean }) {
 }
 
 /** What a family's patients received. */
-export function ReceivedRows({ received }: { received: Received[] }) {
-  return (
+export async function ReceivedRows({ received }: { received: Received[] }) {
+  const tr = await getSay();
+  return tr(
     <ul className="rows">{received.map((r) => (
       <li key={r.id}>
         <RowMark r={{ kind: r.kind, blood_group: r.blood_group as Group | null }} />

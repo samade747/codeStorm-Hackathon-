@@ -1,3 +1,4 @@
+import { getSay } from "@/lib/i18n/server";
 import Link from "next/link";
 import { availabilityAction, organCardAction } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
@@ -39,13 +40,15 @@ async function load(user: User) {
   return { d, blood, active, matches, donated: offers.length - active.length };
 }
 
-function Matches({ matches, blood }: Pick<Awaited<ReturnType<typeof load>>, "matches" | "blood">) {
-  return matches.length
+async function Matches({ matches, blood }: Pick<Awaited<ReturnType<typeof load>>, "matches" | "blood">) {
+  const tr = await getSay();
+  return tr(matches.length
     ? <div className="board">{matches.map((r) => <RequestLabel key={r.id} r={r} exact={!!blood && r.blood_group === blood.blood_group} />)}</div>
-    : <p className="empty">Nothing you can give is needed right now.</p>;
+    : <p className="empty">Nothing you can give is needed right now.</p>);
 }
 
 export async function DonorHome({ user }: { user: User }) {
+  const tr = await getSay();
   const { d, blood, active, matches, donated } = await load(user);
   const listed = (await offersOf(await getDb(), user.id)).length;
   const e = blood && eligibility(blood);
@@ -57,7 +60,7 @@ export async function DonorHome({ user }: { user: User }) {
     : resting ? ["Rest first, and thank you.", `${e.reason}${e.nextDate ? ` You can give blood from ${showDate(e.nextDate)}.` : ""}`]
     : ["You are ready to give.", `We alert you when a patient in ${user.city} needs what you give.`];
 
-  return (
+  return tr(
     <>
       <section className="donor-head">
         {blood && <GroupMark group={blood.blood_group} size="lg" />}
@@ -92,8 +95,9 @@ export async function DonorHome({ user }: { user: User }) {
 }
 
 export async function DonorHelp({ user }: { user: User }) {
+  const tr = await getSay();
   const { matches, blood } = await load(user);
-  return (
+  return tr(
     <section>
       <h1>Patients you can help</h1>
       <p className="lead">Open requests in your country that match what you give. {user.city} comes first.</p>
@@ -103,10 +107,11 @@ export async function DonorHelp({ user }: { user: User }) {
 }
 
 export async function DonorDonations({ user }: { user: User }) {
+  const tr = await getSay();
   const offers = await promisedBy(user.id);
   const active = offers.filter((o) => o.status === "pledged");
   const history = offers.filter((o) => o.status === "donated");
-  return (
+  return tr(
     <>
       <h1>Your donations</h1>
       <section>
@@ -137,12 +142,14 @@ export async function DonorDonations({ user }: { user: User }) {
 }
 
 export async function DonorCard({ user }: { user: User }) {
+  const tr = await getSay();
   const [card] = await (await getDb()).query<OrganCard>(`select * from organ_cards where user_id = $1`, [user.id]);
-  return <OrganCardPanel card={card} />;
+  return tr(<OrganCardPanel card={card} />);
 }
 
-function OrganCardPanel({ card }: { card?: OrganCard }) {
-  return (
+async function OrganCardPanel({ card }: { card?: OrganCard }) {
+  const tr = await getSay();
+  return tr(
     <section className="panel">
       <h1>Organ donor card</h1>
       {card && <p><strong className="card-code">{card.code}</strong><br />{card.organs.join(", ")}. Family contact: {card.kin_name}.</p>}

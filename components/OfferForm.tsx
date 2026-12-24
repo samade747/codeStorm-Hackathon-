@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/lib/i18n/client";
 import { useState } from "react";
 import { addOfferAction } from "@/app/actions";
 import { KIND, OFFER_KINDS, type Kind } from "@/lib/kinds";
@@ -12,8 +13,9 @@ const EXAMPLE: Partial<Record<Kind, string>> = {
 };
 
 export function OfferForm({ currencies, currency }: { currencies: [string, string][]; currency?: string }) {
+  const tr = useSay();
   const [kind, setKind] = useState<Kind>("funds");
-  return (
+  return tr(
     <ActionForm action={addOfferAction} className="stack">
       <fieldset className="kinds">
         <legend>What do you have?</legend>

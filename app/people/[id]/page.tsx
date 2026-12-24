@@ -1,3 +1,4 @@
+import { getSay, titled } from "@/lib/i18n/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { GivenRows, OfferRows, ReceivedRows } from "@/components/Profile";
@@ -8,10 +9,11 @@ import { givenBy, offersOf, personFor, receivedBy } from "@/lib/offers";
 import { countryName } from "@/lib/places";
 import type { Role } from "@/lib/service";
 
-export const metadata = { title: "Profile" };
+export const generateMetadata = titled("Profile");
 
 /** A donor's or family's profile, as a verified hospital sees it. */
 export default async function PersonPage({ params }: { params: Promise<{ id: string }> }) {
+  const tr = await getSay();
   const user = await requireUser();
   const { id } = await params;
   const db = await getDb();
@@ -20,7 +22,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
   const donor = person.role === "donor";
   const [offers, given, received] = await Promise.all([
     donor ? offersOf(db, person.id) : [], donor ? givenBy(db, person.id) : [], receivedBy(db, person.id, user.id)]);
-  return (
+  return tr(
     <div className="medium">
       <p><Link href="/dashboard">Back to your dashboard</Link></p>
       <header>

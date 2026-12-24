@@ -1,3 +1,4 @@
+import { getSay } from "@/lib/i18n/server";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AlertLink } from "@/components/AlertLink";
@@ -9,8 +10,9 @@ import { alertsFor, type Activity, type OwnRequest } from "@/lib/queries";
 
 export const STATUS = { pending: "To confirm", open: "Open", fulfilled: "Secured", rejected: "Not confirmed", cancelled: "Closed" };
 
-export function RequestRows({ items, showHospital = true }: { items: OwnRequest[]; showHospital?: boolean }) {
-  return (
+export async function RequestRows({ items, showHospital = true }: { items: OwnRequest[]; showHospital?: boolean }) {
+  const tr = await getSay();
+  return tr(
     <ul className="rows">
       {items.map((r) => (
         <li key={r.id}>
@@ -26,8 +28,9 @@ export function RequestRows({ items, showHospital = true }: { items: OwnRequest[
 }
 
 /** The numbers at the top of an overview. Each one opens the page behind it. */
-export function Tiles({ items }: { items: { label: string; value: ReactNode; href: string; alarm?: boolean }[] }) {
-  return (
+export async function Tiles({ items }: { items: { label: string; value: ReactNode; href: string; alarm?: boolean }[] }) {
+  const tr = await getSay();
+  return tr(
     <ul className="tiles" aria-label="Your numbers">
       {items.map((t) => (
         <li key={t.label}><Link href={t.href} className={t.alarm ? "tile alarm" : "tile"}><span>{t.label}</span><b>{t.value}</b></Link></li>
@@ -36,8 +39,9 @@ export function Tiles({ items }: { items: { label: string; value: ReactNode; hre
   );
 }
 
-export function AlertList({ alerts }: { alerts: Awaited<ReturnType<typeof alertsFor>> }) {
-  return (
+export async function AlertList({ alerts }: { alerts: Awaited<ReturnType<typeof alertsFor>> }) {
+  const tr = await getSay();
+  return tr(
     <ul className="alerts">
       {alerts.map((n) => (
         <li key={n.id} className={n.read ? "" : "unread"}>
@@ -50,8 +54,9 @@ export function AlertList({ alerts }: { alerts: Awaited<ReturnType<typeof alerts
 }
 
 export async function LatestAlerts({ userId }: { userId: number }) {
+  const tr = await getSay();
   const alerts = await alertsFor(userId, 3);
-  return (
+  return tr(
     <section>
       <div className="between"><h2>Latest alerts</h2>{alerts.length > 0 && <Link href="/notifications">See all alerts</Link>}</div>
       {alerts.length ? <AlertList alerts={alerts} /> : <p className="empty">No alerts yet.</p>}
@@ -60,8 +65,9 @@ export async function LatestAlerts({ userId }: { userId: number }) {
 }
 
 /** One hospital's own list leaves out the hospital's name and number. */
-export function ActivityRows({ items, everywhere }: { items: Activity[]; everywhere?: boolean }) {
-  return (
+export async function ActivityRows({ items, everywhere }: { items: Activity[]; everywhere?: boolean }) {
+  const tr = await getSay();
+  return tr(
     <ul className="rows">
       {items.map((a) => (
         <li key={a.id}>
