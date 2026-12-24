@@ -58,12 +58,13 @@ const idOf = (form: FormData) => {
 
 // ---------- Accounts ----------
 
+const visitorIp = async () => (await headers()).get("x-forwarded-for")?.split(",")[0].trim().slice(0, 60) ?? "unknown";
+
 export async function registerAction(_: FormState, form: FormData): Promise<FormState> {
   const state = await attempt(async () => {
     const db = await getDb();
-    const ip = (await headers()).get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
     // Generous, because a donation drive can sign up many people from one network.
-    await service.limit(db, `signup:${ip}`, 60, 60);
+    await service.limit(db, `signup:${await visitorIp()}`, 60, 60);
     const id = await service.register(db, fieldsOf(form));
     await startSession({ userId: id, staffId: null });
     if (mailOn()) after(() => confirmLater(db, { id, email: String(form.get("email")).trim().toLowerCase() }, safeNext(form.get("next"))));
@@ -74,7 +75,10 @@ export async function registerAction(_: FormState, form: FormData): Promise<Form
 
 export async function loginAction(_: FormState, form: FormData): Promise<FormState> {
   const state = await attempt(async () => {
-    await startSession(await service.login(await getDb(), form.get("email"), form.get("password")));
+    const db = await getDb();
+    // Each email has its own limit. This one stops a common password being tried on many emails.
+    await service.limit(db, `login-ip:${await visitorIp()}`, 200, 15);
+    await startSession(await service.login(db, form.get("email"), form.get("password")));
   });
   if (state.error) return state;
   redirect(safeNext(form.get("next")) ?? "/dashboard");
@@ -117,6 +121,7 @@ export async function forgotAction(_: FormState, form: FormData): Promise<FormSt
   return attempt(async () => {
     if (!mailOn()) throw new service.UserError("Email is not set up on this site yet.");
     const db = await getDb();
+    await service.limit(db, `forgot:${await visitorIp()}`, 30, 60);
     // Sent after the reply, so that the timing does not reveal which emails have accounts.
     after(() => account.sendReset(db, form.get("email")).catch((e: Error) => console.error("Reset email not sent:", e.message)));
     return "If that email has an account, a link is on its way.";

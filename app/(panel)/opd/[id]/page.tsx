@@ -99,7 +99,7 @@ export default async function Queue({ params, searchParams }: { params: Promise<
         </section>
       )}
 
-      <BookFor o={o} from={from} bookings={queue.length} />
+      <BookFor o={o} from={from} day={day} bookings={queue.length} />
 
       {done.length > 0 && (
         <section>
@@ -124,7 +124,7 @@ export default async function Queue({ params, searchParams }: { params: Promise<
 }
 
 /** For someone on the phone, or a patient the doctor wants to see again. */
-async function BookFor({ o, from, bookings }: { o: OpdRow; from?: string; bookings: number }) {
+async function BookFor({ o, from, day, bookings }: { o: OpdRow; from?: string; day: string; bookings: number }) {
   const db = await getDb();
   const [again] = typeof from === "string" && /^\d{1,9}$/.test(from) ? await db.query<{ id: number; patient_name: string; user_id: number | null }>(
     `select a.id, a.patient_name, a.user_id from appointments a join opds x on x.id = a.opd_id where a.id = $1 and x.hospital_id = $2`, [Number(from), o.hospital_id]) : [];
@@ -134,12 +134,12 @@ async function BookFor({ o, from, bookings }: { o: OpdRow; from?: string; bookin
   return (
     <section className="panel" id="book">
       <h2>{again ? `Book a follow-up for ${again.patient_name}` : "Book for a patient"}</h2>
-      <p className="muted">{again ? (again.user_id ? "They get an alert with the new booking." : "They have no account, so tell them the day and token.") : "For someone who calls or asks at the desk."}</p>
+      <p className="muted">{again ? (again.user_id ? "They get an alert with the new booking." : "They have no account, so tell them the day and time or token.") : "For someone who calls or asks at the desk."}</p>
       <ActionForm action={bookForPatientAction} className="stack">
         <input type="hidden" name="id" value={o.id} />
         {again && <input type="hidden" name="from" value={again.id} />}
-        {o.slot_minutes ? <TimePicker days={times} />
-          : <Select label="Day" name="day" options={days.map(({ day, left }): [string, string] => [day, `${DAYS[new Date(`${day}T00:00:00Z`).getUTCDay()]}, ${showDate(day)} (${left} left)`])} />}
+        {o.slot_minutes ? <TimePicker key={day} days={times} start={day} />
+          : <Select key={day} label="Day" name="day" defaultValue={days.some((d) => d.day === day) ? day : ""} options={days.map(({ day, left }): [string, string] => [day, `${DAYS[new Date(`${day}T00:00:00Z`).getUTCDay()]}, ${showDate(day)} (${left} left)`])} />}
         {!again && (
           <div className="grid2" key={bookings}>
             <Field label="Patient name" name="patient_name" maxLength={120} autoComplete="off" />

@@ -45,6 +45,9 @@ export async function runDaily(db: DB, day = today()): Promise<boolean> {
         : `Reminder: ${p.name} OPD at ${p.hospital} on ${showDate(p.day)}, token ${p.token}. If you cannot come, please cancel your place.`);
     await q.query(`update appointments set status = 'seen' where status = 'called' and day < $1`, [addDays(todayAtLatest(), -1)]);
 
+    // Alerts can name a patient, so they are not kept for ever.
+    await q.query(`delete from notifications where created_at < now() - interval '1 year'`);
+
     const late = await q.query<BloodRequest>(
       `update requests set status = 'cancelled' where status in ('open','pending') and needed_by < $1 returning *`,
       [addDays(todayAtLatest(), -GRACE_DAYS)]);

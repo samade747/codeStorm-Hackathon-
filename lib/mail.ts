@@ -9,7 +9,8 @@ export const mailOn = () => !!process.env.SMTP_URL;
 let transport: Transporter | undefined;
 
 export async function sendMail(to: string, subject: string, text: string) {
-  transport ??= nodemailer.createTransport(process.env.SMTP_URL);
+  // A few shared connections, because mail providers refuse one for every message.
+  transport ??= nodemailer.createTransport({ url: process.env.SMTP_URL, pool: true, maxConnections: 5 });
   await transport.sendMail({ from: process.env.MAIL_FROM || "Qatra <no-reply@localhost>", to, subject, text });
 }
 

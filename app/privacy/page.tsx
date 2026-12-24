@@ -28,6 +28,7 @@ export default function Privacy() {
       <ul>
         <li>Change your details, pause alerts or stop emails on your profile at any time.</li>
         <li>Delete a donor or family account on your profile. Your name, contact and health details are removed at once. Hospitals keep anonymous counts of what they received.</li>
+        <li>Alerts are deleted after one year.</li>
       </ul>
       <h2>Cookies</h2>
       <p>We use one cookie, which keeps you logged in. There are no tracking cookies.</p>

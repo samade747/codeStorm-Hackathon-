@@ -14,7 +14,7 @@ export default async function Doctors({ searchParams }: { searchParams: Promise<
   const words = typeof query.q === "string" ? query.q.trim().slice(0, 80) : "";
   const db = await getDb();
   const [doctors, countries] = await Promise.all([findDoctors(db, { country, words }), placeCountries()]);
-  const times = await openTimes(db, doctors);
+  const times = await openTimes(db, doctors, 1);
   const options = countries.map((c): [string, string] => [c, countryName(c)]).sort((a, b) => a[1].localeCompare(b[1], "en"));
   return (
     <section>

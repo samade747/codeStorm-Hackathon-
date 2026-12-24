@@ -32,13 +32,19 @@ export async function openLocal(dir?: string): Promise<DB> {
 export async function openPostgres(url: string): Promise<DB> {
   const { Pool, types } = (await import("pg")).default;
   types.setTypeParser(DATE_OID, (v: string) => v);
-  const pool = new Pool({ connectionString: url, max: 5 });
+  const pool = new Pool({ connectionString: url, max: 5, connectionTimeoutMillis: 10_000, query_timeout: 20_000 });
+  // Hosted databases close idle connections. The pool replaces them, but an unheard error would stop the server.
+  pool.on("error", (e) => console.error("Idle database connection lost:", e.message));
 
   const db: DB = {
     query: async <T>(sql: string, params: unknown[] = []) =>
       (await pool.query(sql, params)).rows as T[],
     tx: async (fn) => {
       const client = await pool.connect();
+      // A connection that dies between two statements makes the next one fail, which is handled below.
+      let lost: Error | undefined;
+      const onError = (e: Error) => { lost = e; };
+      client.on("error", onError);
       try {
         await client.query("begin");
         const result = await fn({
@@ -48,10 +54,11 @@ export async function openPostgres(url: string): Promise<DB> {
         await client.query("commit");
         return result;
       } catch (e) {
-        await client.query("rollback").catch(() => {});
+        await client.query("rollback").catch((failed: Error) => { lost ??= failed; });
         throw e;
       } finally {
-        client.release();
+        client.off("error", onError);
+        client.release(lost);
       }
     },
     close: () => pool.end(),

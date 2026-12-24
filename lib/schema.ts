@@ -125,6 +125,12 @@ create table if not exists staff (
 );
 alter table sessions add column if not exists staff_id int references staff(id) on delete cascade;
 
+create index if not exists requests_requester on requests (requester_id);
+create index if not exists pledges_donor on pledges (donor_id);
+create index if not exists notifications_request on notifications (request_id);
+create index if not exists notifications_unsent on notifications (id) where mailed_at is null;
+create index if not exists users_place on users (country, lower(city));
+
 -- When the donor plans to come, in the hospital's own calendar, and whether they were reminded.
 alter table pledges add column if not exists visit_on date;
 alter table pledges add column if not exists visit_part text check (visit_part in ('morning','afternoon','evening'));
@@ -210,4 +216,5 @@ create table if not exists activity (
   action text not null
 );
 alter table activity add column if not exists staff_id int references staff(id) on delete set null;
+create index if not exists activity_actor on activity (actor_id, id);
 `;

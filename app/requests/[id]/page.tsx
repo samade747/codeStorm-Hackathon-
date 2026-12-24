@@ -14,7 +14,7 @@ import { countryName } from "@/lib/places";
 import { mailOn } from "@/lib/mail";
 import { fullRequest, pledgesFor, stockOf, type FullRequest, type PledgeRow } from "@/lib/queries";
 import { siteUrl } from "@/lib/site";
-import { asBloodDonor, isLive, waitingDonors, type Donor, VISIT_PARTS, type PledgeStatus, type User, type VisitPart } from "@/lib/service";
+import { asBloodDonor, CALL_AT_ONCE, isLive, waitingDonors, type Donor, VISIT_PARTS, type PledgeStatus, type User, type VisitPart } from "@/lib/service";
 
 export const metadata = { title: "Request" };
 
@@ -33,7 +33,8 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const r = /^\d{1,9}$/.test(id) ? await fullRequest(Number(id)) : undefined;
   const user = await currentUser();
-  const isHospital = !!r && user?.id === r.hospital_id;
+  // A suspended hospital loses sight of patients and donors at once.
+  const isHospital = !!r && user?.id === r.hospital_id && r.hospital_status === "verified";
   const isOwner = !!r && user?.id === r.requester_id;
   const insider = isHospital || isOwner;
   // Organ cases, and requests the hospital has not confirmed, look the same as a page that does not exist.
@@ -263,8 +264,8 @@ async function Supply({ r, live }: { r: FullRequest; live: boolean }) {
       {live && (waiting > 0 ? (
         <ActionForm action={alertMoreAction}>
           <input type="hidden" name="id" value={r.id} />
-          <p>{plural(waiting, "suitable donor")} in {r.city} {waiting === 1 ? "has" : "have"} not been alerted yet.</p>
-          <button className="btn">Alert {waiting === 1 ? "this donor" : "them too"}</button>
+          <p>{waiting > CALL_AT_ONCE ? `More than ${CALL_AT_ONCE} suitable donors` : plural(waiting, "suitable donor")} in {r.city} {waiting === 1 ? "has" : "have"} not been alerted yet.</p>
+          <button className="btn">Alert {waiting === 1 ? "this donor" : waiting > CALL_AT_ONCE ? `the next ${CALL_AT_ONCE}` : "them too"}</button>
         </ActionForm>
       ) : <p>Every suitable donor in {r.city} has been alerted.</p>)}
       {usable.length > 0 ? (

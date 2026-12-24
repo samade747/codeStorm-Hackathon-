@@ -584,3 +584,29 @@ test("hospital times become the right moment, also across a clock change", () =>
   assert.equal(opd.instant("Europe/London", "2026-03-29", "09:00").toISOString(), "2026-03-29T08:00:00.000Z");
   assert.equal(opd.instant("America/New_York", "2026-11-01", "09:00").toISOString(), "2026-11-01T14:00:00.000Z");
 });
+
+test("many guesses sent together are still limited, for passwords and for organ card codes", async () => {
+  const tries = await Promise.allSettled(Array.from({ length: 30 }, () => s.login(db, family.email, "wrong-password")));
+  const said = (re: RegExp) => tries.filter((t) => t.status === "rejected" && re.test(t.reason.message)).length;
+  assert.deepEqual([said(/do not match/), said(/Too many/)], [8, 22]);
+  const codes = await Promise.allSettled(Array.from({ length: 25 }, () => s.openOrganCard(db, hospital, "AAAAAA")));
+  assert.equal(codes.filter((c) => c.status === "rejected" && /Too many/.test(c.reason.message)).length, 5);
+});
+
+test("a suspended hospital cannot alert donors", async () => {
+  const id = await s.createRequest(db, hospital, { patient_name: "P", kind: "blood", blood_group: "A+", units: 1, urgency: "planned", needed_by: addDays(today(), 5) });
+  await s.reviewHospital(db, admin, hospital.id, false);
+  await fails(s.alertMore(db, hospital.id, id), /not been verified/);
+});
+
+test("one press alerts at most 200 people, and the next press reaches the others", async () => {
+  const people = await db.query<{ id: number }>(
+    `insert into users (role, name, email, phone, country, city, password_hash) select 'donor', 'D', 'many' || g, '-', 'PK', 'Karachi', '' from generate_series(1, 250) g returning id`);
+  await db.query(`insert into donors (user_id, gives) select unnest($1::int[]), '{volunteer}'`, [people.map((p) => p.id)]);
+  const id = await s.createRequest(db, hospital, { patient_name: "P", kind: "volunteer", item: "Reading", units: 5, urgency: "planned", needed_by: addDays(today(), 5) });
+  const called = async () => (await db.query(`select 1 from notifications where request_id = $1 and kind = 'call'`, [id])).length;
+  assert.equal(await called(), 200);
+  assert.equal(await s.alertMore(db, hospital.id, id), 50);
+  assert.equal(await called(), 250);
+  await fails(s.alertMore(db, hospital.id, id), /already been alerted/);
+});

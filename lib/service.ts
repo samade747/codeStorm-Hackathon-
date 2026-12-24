@@ -37,7 +37,7 @@ export const isLive = (r: { status: RequestStatus; needed_by: string | null }) =
 const first = <T>(rows: T[]): T | undefined => rows[0];
 
 export function text(value: unknown, label: string, max = 120): string {
-  const v = String(value ?? "").trim();
+  const v = String(value ?? "").replaceAll("\0", "").trim();
   if (!v) throw new UserError(`${label} is required.`);
   if (v.length > max) throw new UserError(`${label} is too long.`);
   return v;
@@ -120,10 +120,15 @@ export const log = (q: Q, actorId: number, action: string) =>
 /** Refuses once a key has been used too often. Every call counts as one use. */
 export async function limit(db: DB, key: string, max: number, minutes: number) {
   await db.query(`delete from attempts where at < now() - interval '1 day'`);
-  const [{ n }] = await db.query<{ n: number }>(
-    `select count(*)::int n from attempts where key = $1 and at > now() - make_interval(mins => $2)`, [key, minutes]);
-  if (n >= max) throw new UserError("Too many attempts. Please wait a while and try again.");
-  await db.query(`insert into attempts (key) values ($1)`, [key]);
+  const allowed = await db.tx(async (q) => {
+    // One at a time for each key, or many tries sent together would all see a low count.
+    await q.query(`select pg_advisory_xact_lock(727002, hashtext($1))`, [key]);
+    const [{ n }] = await q.query<{ n: number }>(
+      `select count(*)::int n from attempts where key = $1 and at > now() - make_interval(mins => $2)`, [key, minutes]);
+    if (n < max) await q.query(`insert into attempts (key) values ($1)`, [key]);
+    return n < max;
+  });
+  if (!allowed) throw new UserError("Too many attempts. Please wait a while and try again.");
 }
 
 /** When email is on, people must prove their address before they act on requests. */
@@ -209,29 +214,24 @@ export async function register(db: DB, f: Fields): Promise<number> {
 const staffUses = async (q: Q, email: string) => (await q.query(`select 1 from staff where email = $1`, [email])).length > 0;
 
 const MAX_FAILURES = 8;
+const NO_PASSWORD = `${"0".repeat(32)}:${"0".repeat(128)}`;
 
 /** Who logged in. Staff act for their hospital, so userId is the hospital's account. */
 export type Login = { userId: number; staffId: number | null };
 
 /** Checks a password, and slows down repeated guesses for the same email. */
 export async function verifyPassword(db: DB, email: string, password: unknown, mismatch: string): Promise<Login> {
-  const recent = await db.query<{ n: number }>(
-    `select count(*)::int n from attempts where key = $1 and at > now() - interval '15 minutes'`,
-    [`login:${email}`],
-  );
-  if (recent[0].n >= MAX_FAILURES)
-    throw new UserError("Too many attempts. Wait 15 minutes and try again.");
+  const key = `login:${email.slice(0, 200)}`;
+  await limit(db, key, MAX_FAILURES, 15);
   const user = first(
     await db.query<Login & { password_hash: string }>(
       `select id "userId", null::int "staffId", password_hash from users where email = $1
        union all select hospital_id, id, password_hash from staff where email = $1 and active`, [email],
     ),
   );
-  if (!user || !(await checkPassword(String(password ?? ""), user.password_hash))) {
-    await db.query(`insert into attempts (key) values ($1)`, [`login:${email.slice(0, 200)}`]);
-    throw new UserError(mismatch);
-  }
-  await db.query(`delete from attempts where key = $1`, [`login:${email}`]);
+  // An unknown email takes as long as a wrong password, so the time does not tell them apart.
+  if (!(await checkPassword(String(password ?? ""), user?.password_hash ?? NO_PASSWORD)) || !user) throw new UserError(mismatch);
+  await db.query(`delete from attempts where key = $1`, [key]);
   return { userId: user.userId, staffId: user.staffId };
 }
 
@@ -367,7 +367,7 @@ export async function reviewHospital(db: DB, adminId: number, hospitalId: number
       `update hospitals set status = $2 where user_id = $1 and status <> $2 returning user_id`, [hospitalId, status]);
     if (!rows.length) throw new UserError("That hospital has already been reviewed.");
     await notify(q, [hospitalId], null, "review", approve
-      ? "You are verified. You can now check requests, receive donors and open your OPD."
+      ? "You are verified. You can now check requests, receive donors, and add your doctors and OPD."
       : "You are not verified, so your requests are hidden. Contact the Qatra team.");
     await log(q, adminId, `${approve ? "approved" : "refused or suspended"} hospital ${hospitalId}`);
   });
@@ -377,29 +377,22 @@ export async function reviewHospital(db: DB, adminId: number, hospitalId: number
 
 type Match = { user_id: number; blood: Candidate | null };
 
-/** Everyone suitable for a request, best first. Organs never match anyone. */
-async function matchingDonors(q: Q, r: BloodRequest): Promise<Match[]> {
+/** Everyone suitable for a request who has not been called for it, best first. Organs never match anyone. `most` stops the search early. */
+async function matchingDonors(q: Q, r: BloodRequest, most: number | null = null): Promise<Match[]> {
   if (r.kind === "organ") return [];
   const rows = await q.query<Donor>(
     `select d.* from donors d join users u on u.id = d.user_id join users h on h.id = $1
      where u.country = h.country and lower(u.city) = lower(h.city) and d.available and d.user_id <> $2
-       and $3 = any(d.gives)
+       and $3 = any(d.gives) and ($6::text[] is null or d.blood_group = any($6))
+       and not exists (select 1 from notifications n where n.request_id = $4 and n.kind = 'call' and n.user_id = d.user_id)
        and not exists (select 1 from pledges p where p.donor_id = d.user_id and p.status = 'pledged'
          and (p.request_id = $4 or ($5::boolean and p.kind in ('blood','platelets','plasma'))))
-     order by d.user_id`,
-    [r.hospital_id, r.requester_id, r.kind, r.id, isBloodKind(r.kind)],
+     order by d.user_id limit $7`,
+    [r.hospital_id, r.requester_id, r.kind, r.id, isBloodKind(r.kind), isBloodKind(r.kind) ? donorsFor(r.blood_group!, r.kind) : null, most],
   );
   if (!isBloodKind(r.kind)) return rows.map((d) => ({ user_id: d.user_id, blood: null }));
   const donors = rows.map(asBloodDonor).filter((d) => d !== null);
   return rankDonors(donors, r.blood_group!, r.kind).map((blood) => ({ user_id: blood.user_id, blood }));
-}
-
-async function notYetAlerted(q: Q, r: BloodRequest) {
-  const seen = await q.query<{ user_id: number }>(
-    `select user_id from notifications where request_id = $1 and kind = 'call'`, [r.id],
-  );
-  const ids = new Set(seen.map((s) => s.user_id));
-  return (await matchingDonors(q, r)).filter((d) => !ids.has(d.user_id));
 }
 
 async function call(q: Q, r: BloodRequest, donors: { user_id: number }[]) {
@@ -409,15 +402,19 @@ async function call(q: Q, r: BloodRequest, donors: { user_id: number }[]) {
   return donors.length;
 }
 
-/** The first alert: the best blood matches, or everyone nearby who offers this kind of help. */
+/** Keeps one press from emailing a whole city. The hospital can alert more. */
+export const CALL_AT_ONCE = 200;
+
+/** The first alert: the best blood matches, or people nearby who offer this kind of help. */
 async function callFirst(q: Q, r: BloodRequest) {
   const matches = await matchingDonors(q, r);
-  if (!isBloodKind(r.kind)) return call(q, r, matches);
+  if (!isBloodKind(r.kind)) return call(q, r, matches.slice(0, CALL_AT_ONCE));
   return call(q, r, firstCall(matches.map((m) => m.blood!), r.blood_group!, r.urgency, r.units));
 }
 
-/** How many suitable donors have not been alerted yet, for the hospital's screen. */
-export const waitingDonors = async (db: DB, r: BloodRequest) => (await notYetAlerted(db, r)).length;
+/** How many suitable donors have not been alerted yet, for the hospital's screen. In a big city the count stops early. */
+export const waitingDonors = async (db: DB, r: BloodRequest) => 
+  (await matchingDonors(db, r, 500)).length || (await matchingDonors(db, r)).length;
 
 // ---------- Requests ----------
 
@@ -508,11 +505,12 @@ export async function rejectRequest(db: DB, hospitalId: number, id: number, reas
 
 export async function alertMore(db: DB, hospitalId: number, id: number): Promise<number> {
   return db.tx(async (q) => {
+    await requireVerified(q, hospitalId);
     const r = await lockForHospital(q, id, hospitalId);
     if (!isLive(r)) throw new UserError("This request is no longer open.");
-    const donors = await notYetAlerted(q, r);
+    const donors = await matchingDonors(q, r);
     if (!donors.length) throw new UserError("Every suitable donor in your city has already been alerted.");
-    return call(q, r, donors);
+    return call(q, r, donors.slice(0, CALL_AT_ONCE));
   });
 }
 
@@ -711,6 +709,8 @@ export const removeOrganCard = (db: DB, userId: number) =>
 /** A verified hospital can open a card by its code. The card holder is always told. */
 export async function openOrganCard(db: DB, hospital: User, codeInput: unknown) {
   await requireVerified(db, hospital.id);
+  // Codes are short, so nobody may try them one after another.
+  await limit(db, `card:${hospital.id}`, 20, 60);
   const card = first(await db.query<OrganCard & { name: string }>(
     `select c.*, u.name from organ_cards c join users u on u.id = c.user_id where c.code = $1`, [cleanCode(codeInput)]));
   if (!card) throw new UserError("No organ donor card has that code.");

@@ -87,8 +87,8 @@ export async function openDays(db: DB, o: Opd, timeZone: string): Promise<{ day:
 }
 
 export type OpenDay = { day: string; times: string[] };
-/** For doctors with chosen times: the days ahead that still have a free time. */
-export async function openTimes(db: Q, doctors: OpdRow[]): Promise<Map<number, OpenDay[]>> {
+/** For doctors with chosen times: the days ahead that still have a free time, or only the next `most` of them. */
+export async function openTimes(db: Q, doctors: OpdRow[], most = AHEAD + 1): Promise<Map<number, OpenDay[]>> {
   const ids = doctors.map((o) => o.id);
   const from = addDays(new Date().toISOString().slice(0, 10), -1);
   const taken = await db.query<Taken & { opd_id: number; day: string }>(
@@ -98,10 +98,14 @@ export async function openTimes(db: Q, doctors: OpdRow[]): Promise<Map<number, O
   return new Map(doctors.map((o) => {
     const now = clock(o.time_zone);
     const mine = taken.filter((a) => a.opd_id === o.id);
-    return [o.id, Array.from({ length: AHEAD + 1 }, (_, i) => addDays(now.day, i))
-      .filter((day) => !dayProblem(o, day, now, closed.has(`${o.id} ${day}`), 0))
-      .map((day) => ({ day, times: freeTimes(o, day, now, mine.filter((a) => a.day === day)) }))
-      .filter((d) => d.times.length)];
+    const open: OpenDay[] = [];
+    for (let i = 0; i <= AHEAD && open.length < most; i++) {
+      const day = addDays(now.day, i);
+      if (dayProblem(o, day, now, closed.has(`${o.id} ${day}`), 0)) continue;
+      const times = freeTimes(o, day, now, mine.filter((a) => a.day === day));
+      if (times.length) open.push({ day, times });
+    }
+    return [o.id, open];
   }));
 }
 
@@ -342,8 +346,8 @@ export async function callNext(db: DB, hospitalId: number, id: number, inRoom: n
     const [next, , soon] = waiting;
     if (!next) return null;
     await q.query(`update appointments set status = 'called' where id = $1`, [next.id]);
-    await told(q, next, `It is ${next.patient_name}'s turn: token ${next.token}, ${o.name} at ${o.hospital}. Please go in now.`);
-    await told(q, soon, `Get ready: two patients are ahead of ${soon?.patient_name} in the ${o.name} queue at ${o.hospital}.`);
+    await told(q, next, `It is ${next.patient_name}'s turn: token ${next.token}, ${o.slot_minutes ? o.doctor : o.name} at ${o.hospital}. Please go in now.`);
+    await told(q, soon, `Get ready: two patients are ahead of ${soon?.patient_name} in the queue for ${o.slot_minutes ? o.doctor : o.name} at ${o.hospital}.`);
     return next.token;
   });
 }

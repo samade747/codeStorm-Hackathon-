@@ -78,6 +78,8 @@ npm run typecheck
 npm run build
 ```
 
+GitHub runs the same checks on every push (`.github/workflows/check.yml`).
+
 ## Put it online
 
 Import the repository into Vercel, or run `npm run build` and `npm start` on any Node.js server, with these settings:
@@ -90,6 +92,8 @@ Import the repository into Vercel, or run `npm run build` and `npm start` on any
 | `APP_URL` | The public address. Not needed on Vercel. |
 
 Reminders and closing of old requests run once a day. Vercel calls `/api/daily` by itself (see `vercel.json`); on another server, call it from a daily timer. Without a timer they run the next time anyone uses the site.
+
+Point an uptime monitor at `/api/health`. It answers 503 when the database cannot be reached.
 
 Tables are created on the first visit, and a new version updates them by itself. Never set `DEMO_MODE` on a site for real people.
 
@@ -105,6 +109,8 @@ National rules differ. The hospital always makes the final medical decision.
 
 - Have a lawyer check the privacy notice and how health data is stored in each country you open in.
 - Agree the matching rules in `lib/blood.ts` with the first hospital's blood bank.
-- Turn on database backups with your provider, and test restoring one.
+- Turn on database backups with your provider, and test restoring one. Free plans often keep only a few hours of history.
+- Turn on email. Without it nobody has to prove their address, so one person could book many places under false names.
+- Decide how long to keep old requests and appointments. Alerts are deleted after one year; the rest is kept.
 - Qatra does not take payments. A doctor's fee is shown, and the patient pays at the hospital.
 - Alerts go by email and on screen. Text messages need a paid sending service.

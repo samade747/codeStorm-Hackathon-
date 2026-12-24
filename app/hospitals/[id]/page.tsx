@@ -32,7 +32,7 @@ export default async function HospitalPage({ params }: Props) {
   const all = await opdsOf(db, p.id);
   const opds = all.filter((o) => !o.slot_minutes);
   const doctors = all.filter((o) => o.slot_minutes);
-  const times = await openTimes(db, doctors);
+  const times = await openTimes(db, doctors, 1);
   const days = await Promise.all(opds.map((o) => openDays(db, o, o.time_zone)));
   const needs = await openRequests(undefined, p.id);
   const canBook = user?.role === "donor" || user?.role === "requester";
