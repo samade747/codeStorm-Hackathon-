@@ -10,15 +10,17 @@ export default function Privacy() {
         <li><strong>Everyone:</strong> name, email, phone, country and city. Your password is stored only in a scrambled form that we cannot read.</li>
         <li><strong>Blood donors:</strong> blood group, gender, date of birth, weight and donation dates. We use them to check that giving is safe for you and suits the patient.</li>
         <li><strong>Families:</strong> the patient&apos;s name, what they need, the hospital and your note.</li>
+        <li><strong>Hospital staff:</strong> name, work email and what they did for the hospital. The name stays in the activity list after they leave.</li>
         <li><strong>Organ donor card holders:</strong> the organs you chose and your family contact.</li>
       </ul>
       <h2>Who sees it</h2>
       <ul>
         <li><strong>The public</strong> sees what is needed, the hospital, the city and the date. Never a patient&apos;s name, a note or a private phone number.</li>
-        <li><strong>The hospital</strong> named in a request sees the patient, the family&apos;s contact, and the name and number of each donor who accepts.</li>
+        <li><strong>The hospital</strong> named in a request sees the patient, the family&apos;s contact, and the name, number and planned visit of each donor who accepts. It can download these records.</li>
         <li><strong>The family</strong> sees a donor&apos;s first name only.</li>
         <li><strong>Hospitals with your organ card code</strong> can open your card. We tell you each time.</li>
-        <li><strong>The site&apos;s admin</strong> sees hospital details, a list of actions, and each account&apos;s number, type, city and joining date. Not your name, contact or health details.</li>
+        <li><strong>Other verified hospitals</strong> in the same country see how much blood a hospital has in stock.</li>
+        <li><strong>The site&apos;s admin</strong> sees hospital details, a list of actions, and each account&apos;s number, type, city and joining date. For donors and families, that never includes the name, contact or health details.</li>
       </ul>
       <p>We do not sell your details or use them for advertising. Our hosting, database and email providers store or carry them for us.</p>
       <h2>Your choices</h2>

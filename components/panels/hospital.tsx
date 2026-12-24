@@ -1,15 +1,16 @@
 import Link from "next/link";
-import { checkInAction, openOrganCardAction, stockAction } from "@/app/actions";
+import { addStaffAction, checkInAction, openOrganCardAction, removeStaffAction, staffPasswordAction, stockAction } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
 import { Field } from "@/components/fields";
 import { GroupMark } from "@/components/Label";
 import { LocalTime } from "@/components/LocalTime";
 import { GROUPS } from "@/lib/blood";
 import { getDb } from "@/lib/db";
+import { showDate, showVisit } from "@/lib/format";
 import { amount, isBloodKind, KIND, summary } from "@/lib/kinds";
-import { donorsAt, hospitalStatus, requestsBy, stockOf } from "@/lib/queries";
+import { activityOf, donorsAt, hospitalStatus, requestsBy, staffOf, stockElsewhere, stockOf } from "@/lib/queries";
 import { findVisit, type DeskVisit, type User } from "@/lib/service";
-import { LatestAlerts, RequestRows, Tiles } from "./shared";
+import { ActivityRows, LatestAlerts, RequestRows, Tiles } from "./shared";
 
 /** A group with fewer units than this is marked low. */
 const LOW = 5;
@@ -83,7 +84,10 @@ export async function HospitalRequests({ user }: { user: User }) {
   const past = items.filter((r) => r.status !== "pending" && r.status !== "open");
   return (
     <>
-      <div className="between"><h1>Requests</h1><Link href="/requests/new" className="btn">Ask for help</Link></div>
+      <div className="between">
+        <h1>Requests</h1>
+        <div className="row"><a href="/export/requests" className="btn btn-ghost" download>Download as a spreadsheet</a><Link href="/requests/new" className="btn">Ask for help</Link></div>
+      </div>
       {pending.length > 0 && <section><h2>To confirm</h2><RequestRows items={pending} showHospital={false} /></section>}
       <section>
         <h2>Open</h2>
@@ -99,13 +103,13 @@ export async function HospitalDonations({ user }: { user: User }) {
   const received = await donorsAt(user.id, "donated");
   return (
     <>
-      <h1>Donations</h1>
+      <div className="between"><h1>Donations</h1><a href="/export/donations" className="btn btn-ghost" download>Download as a spreadsheet</a></div>
       <section>
         <h2>On the way</h2>
         {coming.length ? (
           <ul className="rows">{coming.map((p) => (
             <li key={p.id}>
-              <Link className="grow" href={`/requests/${p.request_id}`}><strong>{p.name}</strong><small>{summary(p)}, for {p.patient_name}</small></Link>
+              <Link className="grow" href={`/requests/${p.request_id}`}><strong>{p.name}</strong><small>{showVisit(p)}. {summary(p)}, for {p.patient_name}</small></Link>
               <a href={`tel:${p.phone}`}>{p.phone}</a>
               <span className="num">{amount(p, p.quantity)}</span>
             </li>
@@ -129,10 +133,12 @@ export async function HospitalDonations({ user }: { user: User }) {
 
 export async function HospitalStock({ user }: { user: User }) {
   const stock = await stockOf(user.id);
+  const others = await stockElsewhere(user);
   return (
+    <>
     <section>
       <h1>Blood stock</h1>
-      <p className="muted">Units of red cells. Groups below {LOW} are marked low.</p>
+      <p className="muted">Units of red cells. Groups below {LOW} are marked low. Other verified hospitals in your country can see these numbers.</p>
       <div className="stock">
         {GROUPS.map((g) => {
           const units = stock[g] ?? 0;
@@ -150,6 +156,72 @@ export async function HospitalStock({ user }: { user: User }) {
         })}
       </div>
     </section>
+    <section id="elsewhere">
+      <h2>Blood at other hospitals</h2>
+      {others.length ? (
+        <ul className="rows">{others.map((h) => (
+          <li key={h.id}>
+            <span className="grow"><strong>{h.name}</strong><small>{h.city}, <a href={`tel:${h.phone}`}>{h.phone}</a></small></span>
+            <span className="held">{GROUPS.filter((g) => h.stock[g]).map((g) => <span key={g}><GroupMark group={g} size="sm" /><b className="num">{h.stock[g]}</b></span>)}</span>
+          </li>
+        ))}</ul>
+      ) : <p className="empty">No other verified hospital in your country has listed blood in stock yet.</p>}
+      <p className="muted">Call the hospital to arrange a transfer. Qatra does not reserve or move blood.</p>
+    </section>
+    </>
+  );
+}
+
+export async function HospitalActivity({ user }: { user: User }) {
+  const items = await activityOf(user.id);
+  return (
+    <section>
+      <h1>Activity</h1>
+      <p className="lead">Who did what at your hospital.</p>
+      {items.length ? <ActivityRows items={items} /> : <p className="empty">Confirmations, donations and stock changes appear here.</p>}
+    </section>
+  );
+}
+
+export async function HospitalStaff({ user }: { user: User }) {
+  const staff = await staffOf(user.id);
+  return (
+    <>
+      <section>
+        <h1>Staff</h1>
+        <p className="lead">Give each person their own login, so the activity list shows who did what. Staff can do everything except change this account or the staff list.</p>
+        {staff.length ? (
+          <ul className="rows">{staff.map((s) => (
+            <li key={s.id}>
+              <span className="grow"><strong>{s.name}</strong><small>{s.email}, added {showDate(s.joined)}</small></span>
+              <details>
+                <summary>New password</summary>
+                <ActionForm action={staffPasswordAction} className="inline">
+                  <input type="hidden" name="id" value={s.id} />
+                  <Field label={`New password for ${s.name}`} name="password" type="password" minLength={8} autoComplete="new-password" />
+                  <button className="btn btn-ghost">Save</button>
+                </ActionForm>
+              </details>
+              <ActionForm action={removeStaffAction} confirm={`Remove ${s.name}? They are logged out at once.`}>
+                <input type="hidden" name="id" value={s.id} />
+                <button className="link danger">Remove</button>
+              </ActionForm>
+            </li>
+          ))}</ul>
+        ) : <p className="empty">You have not added anyone yet.</p>}
+      </section>
+      <section className="panel">
+        <h2>Add a staff member</h2>
+        <ActionForm action={addStaffAction} className="stack">
+          <div className="grid2" key={staff.length}>
+            <Field label="Full name" name="name" autoComplete="off" />
+            <Field label="Work email" name="email" type="email" autoComplete="off" hint="They log in with this" />
+            <Field label="First password" name="password" type="password" minLength={8} autoComplete="new-password" hint="At least 8 characters. They can change it later" />
+          </div>
+          <button className="btn">Add to staff</button>
+        </ActionForm>
+      </section>
+    </>
   );
 }
 

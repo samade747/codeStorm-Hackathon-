@@ -11,8 +11,8 @@ export default async function PanelLayout({ children }: { children: ReactNode })
   return (
     <div className="shell">
       <aside className="side">
-        <p className="side-who"><strong>{user.name}</strong><small>{ROLE[user.role]}</small></p>
-        <SideMenu items={menu(user.role, ready)} />
+        <p className="side-who"><strong>{user.staff?.name ?? user.name}</strong><small>{user.staff ? `Staff, ${user.name}` : ROLE[user.role]}</small></p>
+        <SideMenu items={menu(user.role, ready, !!user.staff)} />
       </aside>
       <div className="shell-body">{children}</div>
     </div>

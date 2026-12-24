@@ -38,7 +38,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
             )}
           </nav>
         </header>
-        {user && !user.confirmed && mailOn() && (
+        {user && !user.staff && !user.confirmed && mailOn() && (
           <p className="notice">Confirm your email to make or accept requests. <Link href="/profile">Send the link again</Link></p>
         )}
         <main id="main">{children}</main>

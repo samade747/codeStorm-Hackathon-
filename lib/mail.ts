@@ -32,8 +32,8 @@ export async function deliverAlerts(db: DB) {
     );
     if (!rows.length) return;
     await Promise.all(rows.map(async (n) => {
-      // Only calls for donors are quoted. Other news can name a patient, so it stays behind the login.
-      const call = n.kind === "call";
+      // Only calls and reminders for donors are quoted. Other news can name a patient, so it stays behind the login.
+      const call = n.kind === "call" || n.kind === "remind";
       const link = `${siteUrl()}${n.request_id ? `/requests/${n.request_id}` : "/dashboard"}`;
       try {
         await sendMail(n.email, call ? n.body : "You have news on Qatra",

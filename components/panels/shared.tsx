@@ -4,7 +4,7 @@ import { LocalTime } from "@/components/LocalTime";
 import { RowMark } from "@/components/Label";
 import { dueText, URGENCY } from "@/lib/format";
 import { amount, count, summary } from "@/lib/kinds";
-import { alertsFor, type OwnRequest } from "@/lib/queries";
+import { alertsFor, type Activity, type OwnRequest } from "@/lib/queries";
 
 export const STATUS = { pending: "To confirm", open: "Open", fulfilled: "Secured", rejected: "Not confirmed", cancelled: "Closed" };
 
@@ -55,5 +55,19 @@ export async function LatestAlerts({ userId }: { userId: number }) {
       <div className="between"><h2>Latest alerts</h2>{alerts.length > 0 && <Link href="/notifications">See all alerts</Link>}</div>
       {alerts.length ? <AlertList alerts={alerts} /> : <p className="empty">No alerts yet.</p>}
     </section>
+  );
+}
+
+/** One hospital's own list leaves out the hospital's name and number. */
+export function ActivityRows({ items, everywhere }: { items: Activity[]; everywhere?: boolean }) {
+  return (
+    <ul className="rows">
+      {items.map((a) => (
+        <li key={a.id}>
+          <span className="grow"><strong>{a.staff ?? a.name}</strong><small>{everywhere && `${a.staff ? `${a.name}, account` : "Account"} ${a.actor_id} `}{a.action}</small></span>
+          <LocalTime at={new Date(a.at).toISOString()} />
+        </li>
+      ))}
+    </ul>
   );
 }

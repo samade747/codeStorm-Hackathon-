@@ -3,7 +3,7 @@ import type { PublicRequest } from "@/components/Label";
 import { canGive, todayAtLatest, type Group } from "./blood";
 import { getDb } from "./db";
 import { isBloodKind, type Kind } from "./kinds";
-import type { BloodRequest, PledgeStatus } from "./service";
+import type { BloodRequest, PledgeStatus, VisitPart } from "./service";
 
 /** The columns anyone may see. Patient names, notes and phone numbers are never in here. */
 const PUBLIC = `r.id, r.kind, r.item, r.currency, r.blood_group, r.units, r.units_filled, r.urgency, r.needed_by, r.status,
@@ -64,12 +64,12 @@ export async function fullRequest(id: number): Promise<FullRequest | undefined> 
 
 export type PledgeRow = {
   id: number; donor_id: number; name: string; phone: string; blood_group: Group | null;
-  kind: Kind; quantity: number; status: PledgeStatus; created_at: Date;
+  kind: Kind; quantity: number; status: PledgeStatus; created_at: Date; visit_on: string | null; visit_part: VisitPart | null;
 };
 
 export async function pledgesFor(requestId: number): Promise<PledgeRow[]> {
   return (await getDb()).query(
-    `select p.id, p.donor_id, u.name, u.phone, d.blood_group, p.kind, p.quantity, p.status, p.created_at
+    `select p.id, p.donor_id, u.name, u.phone, d.blood_group, p.kind, p.quantity, p.status, p.created_at, p.visit_on, p.visit_part
      from pledges p join users u on u.id = p.donor_id join donors d on d.user_id = p.donor_id
      where p.request_id = $1 order by p.id`,
     [requestId],
@@ -103,12 +103,39 @@ export const hospitalStatus = cache(async (userId: number): Promise<"pending" | 
 
 export type HospitalPledge = Pick<PledgeRow, "id" | "name" | "phone" | "quantity" | "kind"> & {
   request_id: number; patient_name: string; item: string; currency: string; blood_group: Group | null; closed_at: Date | null;
+  visit_on: string | null; visit_part: VisitPart | null;
 };
 
-/** Donors on their way to one hospital, or the donations it has recorded, newest first. */
+/** Donors on their way to one hospital, soonest first, or the donations it has recorded, newest first. */
 export async function donorsAt(hospitalId: number, status: "pledged" | "donated"): Promise<HospitalPledge[]> {
   return (await getDb()).query(
-    `select p.id, p.request_id, u.name, u.phone, p.quantity, p.closed_at, r.patient_name, r.kind, r.item, r.currency, r.blood_group
+    `select p.id, p.request_id, u.name, u.phone, p.quantity, p.closed_at, p.visit_on, p.visit_part, r.patient_name, r.kind, r.item, r.currency, r.blood_group
      from pledges p join requests r on r.id = p.request_id join users u on u.id = p.donor_id
-     where r.hospital_id = $1 and p.status = $2 order by coalesce(p.closed_at, p.created_at) desc, p.id desc limit 100`, [hospitalId, status]);
+     where r.hospital_id = $1 and p.status = $2 order by p.closed_at desc, p.visit_on, array_position(array['morning','afternoon','evening'], p.visit_part), p.id desc limit 100`, [hospitalId, status]);
+}
+
+export type Activity = { id: number; at: Date; actor_id: number; name: string; staff: string | null; action: string };
+
+/** What was done and by whom: at one hospital, or everywhere for the admin. */
+export async function activityOf(hospitalId: number | null, limit: number | null = 100): Promise<Activity[]> {
+  return (await getDb()).query(
+    `select a.id, a.at, a.actor_id, u.name, s.name staff, a.action
+     from activity a join users u on u.id = a.actor_id left join staff s on s.id = a.staff_id
+     where $1::int is null or a.actor_id = $1 order by a.id desc limit $2`, [hospitalId, limit]);
+}
+
+export type StaffRow = { id: number; name: string; email: string; joined: string };
+export const staffOf = async (hospitalId: number): Promise<StaffRow[]> =>
+  (await getDb()).query(
+    `select id, name, email, (created_at at time zone 'UTC')::date joined from staff where hospital_id = $1 and active order by name, id`, [hospitalId]);
+
+export type StockElsewhere = { id: number; name: string; city: string; phone: string; stock: Partial<Record<Group, number>> };
+
+/** Blood that other verified hospitals in the country hold, with the same city first. */
+export async function stockElsewhere(hospital: { id: number; country: string; city: string }): Promise<StockElsewhere[]> {
+  return (await getDb()).query(
+    `select u.id, u.name, u.city, u.phone, json_object_agg(s.blood_group, s.units) stock
+     from stock s join users u on u.id = s.hospital_id join hospitals h on h.user_id = u.id and h.status = 'verified'
+     where s.units > 0 and u.country = $2 and u.id <> $1 group by u.id
+     order by (lower(u.city) = lower($3)) desc, u.city, u.name limit 50`, [hospital.id, hospital.country, hospital.city]);
 }

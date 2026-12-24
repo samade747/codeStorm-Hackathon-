@@ -11,6 +11,7 @@ export const DEMO_ACCOUNTS = [
   { email: "giver@qatra.example", label: "Supporter", who: "Farhan, money and equipment" },
   { email: "patient@qatra.example", label: "Patient family", who: "Bilal, for his father" },
   { email: "hospital@qatra.example", label: "Hospital desk", who: "Seaview Teaching Hospital" },
+  { email: "staff@qatra.example", label: "Hospital staff", who: "Nurse Rabia, Seaview" },
   { email: "admin@qatra.example", label: "Admin", who: "Approves hospitals" },
 ];
 
@@ -101,6 +102,9 @@ async function seed(db: DB) {
     );
   }
 
+  await db.query(`insert into staff (hospital_id, name, email, password_hash) values ($1, $2, $3, $4)`, [seaview.id, "Rabia Anwar", "staff@qatra.example", hash]);
+  await setStock(db, riverside.id, "O+", 20);
+
   const levels: Record<Group, number> = { "O-": 2, "O+": 14, "A-": 3, "A+": 11, "B-": 1, "B+": 9, "AB-": 0, "AB+": 6 };
   for (const [g, units] of Object.entries(levels)) await setStock(db, seaview.id, g, units);
 
@@ -114,7 +118,7 @@ async function seed(db: DB) {
       hospital_id: at.id, patient_name: patient, kind, blood_group: group, units, urgency, note,
       needed_by: addDays(today(), days), [kind === "organ" ? "organ" : "item"]: what,
     });
-  const accept = (who: User, id: number, quantity?: number) => acceptRequest(db, who.id, id, { agree: "on", quantity });
+  const accept = (who: User, id: number, quantity?: number) => acceptRequest(db, who.id, id, { agree: "on", quantity, visit_on: today(), visit_part: "afternoon" });
   const receive = async (who: User, id: number) => {
     const [p] = await db.query<{ code: string }>(`select code from pledges where donor_id = $1 and request_id = $2`, [who.id, id]);
     await checkInDonor(db, seaview.id, p.code, "donated");

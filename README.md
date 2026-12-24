@@ -52,6 +52,8 @@ Import the repository into Vercel, or run `npm run build` and `npm start` on any
 | `SMTP_URL`, `MAIL_FROM` | Your mail provider. Turns on email confirmation, password reset and email alerts. |
 | `APP_URL` | The public address. Not needed on Vercel. |
 
+Reminders and closing of old requests run once a day. Vercel calls `/api/daily` by itself (see `vercel.json`); on another server, call it from a daily timer. Without a timer they run the next time anyone uses the site.
+
 Tables are created on the first visit. Never set `DEMO_MODE` on a site for real people.
 
 ## Rules it follows
@@ -67,5 +69,4 @@ National rules differ. The hospital always makes the final medical decision.
 - Have a lawyer check the privacy notice and how health data is stored in each country you open in.
 - Agree the matching rules in `lib/blood.ts` with the first hospital's blood bank.
 - Turn on database backups with your provider, and test restoring one.
-- Each hospital has one shared account for now, so the activity list shows the hospital, not the staff member.
 - Alerts go by email and on screen. Text messages need a paid sending service.

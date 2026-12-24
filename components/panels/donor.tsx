@@ -6,19 +6,20 @@ import { GroupMark, RequestLabel } from "@/components/Label";
 import { LocalTime } from "@/components/LocalTime";
 import { eligibility, type Group } from "@/lib/blood";
 import { getDb } from "@/lib/db";
-import { showDate } from "@/lib/format";
+import { showDate, showVisit } from "@/lib/format";
 import { amount, isBloodKind, ORGANS, summary, type Kind } from "@/lib/kinds";
 import { openRequests, requestsBy, suits } from "@/lib/queries";
 import { asBloodDonor, type Donor, type OrganCard, type User } from "@/lib/service";
 import { LatestAlerts, Tiles } from "./shared";
 
 type Offer = {
+  id: number; visit_on: string | null; visit_part: string | null;
   request_id: number; code: string; status: string; quantity: number; closed_at: Date;
   kind: Kind; item: string; currency: string; blood_group: Group | null; hospital: string;
 };
 
 const offersOf = async (userId: number) => (await getDb()).query<Offer>(
-  `select p.request_id, p.code, p.status, p.quantity, p.closed_at, r.kind, r.item, r.currency, r.blood_group, h.name hospital
+  `select p.id, p.visit_on, p.visit_part, p.request_id, p.code, p.status, p.quantity, p.closed_at, r.kind, r.item, r.currency, r.blood_group, h.name hospital
    from pledges p join requests r on r.id = p.request_id join users h on h.id = r.hospital_id
    where p.donor_id = $1 and p.status in ('pledged','donated') order by p.id desc`, [userId]);
 
@@ -110,7 +111,7 @@ export async function DonorDonations({ user }: { user: User }) {
         {active.length ? (
           <ul className="rows">{active.map((o) => (
             <li key={o.code}>
-              <Link className="grow" href={`/requests/${o.request_id}`}><strong>{summary(o)}</strong><small>{o.hospital}. Show this code when you arrive.</small></Link>
+              <Link className="grow" href={`/requests/${o.request_id}`}><strong>{summary(o)}</strong><small>{showVisit(o)}. {o.hospital}. Show this code when you arrive.</small></Link>
               <strong className="card-code">{o.code}</strong>
             </li>
           ))}</ul>
@@ -123,6 +124,7 @@ export async function DonorDonations({ user }: { user: User }) {
             <li key={o.code}>
               <Link className="grow" href={`/requests/${o.request_id}`}><strong>{summary(o)}</strong><small>{o.hospital}, <LocalTime at={new Date(o.closed_at).toISOString()} /></small></Link>
               <span className="num">{amount(o, o.quantity)}</span>
+              <Link href={`/certificate/${o.id}`}>Certificate</Link>
             </li>
           ))}</ul>
         ) : <p className="empty">Donations that a hospital records appear here.</p>}

@@ -113,6 +113,30 @@ create table if not exists sessions (
   expires_at timestamptz not null
 );
 
+-- People who work at a hospital. They act for it, with their own login.
+create table if not exists staff (
+  id serial primary key,
+  hospital_id int not null references hospitals(user_id) on delete cascade,
+  name text not null,
+  email text not null unique,
+  password_hash text not null,
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+alter table sessions add column if not exists staff_id int references staff(id) on delete cascade;
+
+-- When the donor plans to come, in the hospital's own calendar, and whether they were reminded.
+alter table pledges add column if not exists visit_on date;
+alter table pledges add column if not exists visit_part text check (visit_part in ('morning','afternoon','evening'));
+alter table pledges add column if not exists reminded boolean not null default false;
+-- The donation after which this donor was last told that they can give again.
+alter table donors add column if not exists rest_told date;
+
+-- One row for each day on which the daily jobs ran.
+create table if not exists daily_runs (
+  day date primary key
+);
+
 -- Links sent by email. Only a hash is stored, so a database leak cannot be used to log in.
 create table if not exists email_tokens (
   token_hash text primary key,
@@ -136,4 +160,5 @@ create table if not exists activity (
   actor_id int not null references users(id),
   action text not null
 );
+alter table activity add column if not exists staff_id int references staff(id) on delete set null;
 `;

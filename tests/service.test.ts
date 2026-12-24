@@ -4,9 +4,11 @@ import { addDays, today } from "../lib/blood";
 import { openLocal, type DB } from "../lib/db";
 import * as account from "../lib/account";
 import { prepareDemo } from "../lib/seed";
+import { runDaily } from "../lib/daily";
+import { toCsv } from "../lib/csv";
 import * as s from "../lib/service";
 
-const OK = { agree: "on" };
+const OK = { agree: "on", visit_on: today(), visit_part: "morning" };
 let db: DB;
 let hospital: s.User, other: s.User, family: s.User;
 let admin = 0;
@@ -28,7 +30,7 @@ const fails = (p: Promise<unknown>, message: RegExp) => assert.rejects(p, (e) =>
 before(async () => { db = await openLocal(); });
 after(() => db.close());
 beforeEach(async () => {
-  await db.query(`truncate users, attempts restart identity cascade`);
+  await db.query(`truncate users, attempts, daily_runs restart identity cascade`);
   const h = { role: "hospital", address: "Road 1", license_no: "L1", currency: "PKR" };
   hospital = await load(await s.register(db, { ...base(), ...h, name: "H1" }));
   other = await load(await s.register(db, { ...base(), ...h, name: "H2" }));
@@ -145,7 +147,7 @@ test("a donor cannot edit away a recorded donation", async () => {
 });
 
 test("login checks the password and slows down guessing", async () => {
-  assert.equal(await s.login(db, family.email.toUpperCase(), "password1"), family.id);
+  assert.deepEqual(await s.login(db, family.email.toUpperCase(), "password1"), { userId: family.id, staffId: null });
   for (let i = 0; i < 8; i++) await fails(s.login(db, family.email, "wrong"), /do not match/);
   await fails(s.login(db, family.email, "password1"), /Too many/);
 });
@@ -243,7 +245,7 @@ test("changing login details needs the current password and ends other sessions"
   await fails(s.changeLogin(db, family, { ...change, new_password: "short" }), /at least 8/);
   await s.changeLogin(db, family, change);
   assert.equal((await db.query(`select 1 from sessions where user_id = $1`, [family.id])).length, 0);
-  assert.equal(await s.login(db, "new@x.pk", "password2"), family.id);
+  assert.equal((await s.login(db, "new@x.pk", "password2")).userId, family.id);
   await fails(s.login(db, "new@x.pk", "password1"), /do not match/);
 });
 
@@ -309,4 +311,70 @@ test("signing up needs consent, and repeated attempts are limited", async () => 
   await fails(s.limit(db, "k", 1, 60), /Too many/);
   for (let i = 0; i < 10; i++) await ask();
   await fails(ask(), /10 requests today/);
+});
+
+test("staff log in for their own hospital, are named in the activity, and can be removed", async () => {
+  const f = { name: "Nurse Rabia", email: "Rabia@x.pk", password: "password1" };
+  await s.addStaff(db, hospital.id, f);
+  await fails(s.addStaff(db, other.id, f), /already has an account/);
+  await fails(s.addStaff(db, hospital.id, { ...f, email: family.email }), /already has an account/);
+  await fails(s.register(db, { ...base(), role: "requester", name: "X", email: "rabia@x.pk" }), /already has an account/);
+  await fails(s.changeLogin(db, family, { email: "rabia@x.pk", current_password: "password1" }), /already uses/);
+
+  const login = await s.login(db, "rabia@x.pk", "password1");
+  assert.equal(login.userId, hospital.id);
+  await s.actingStaff.run(login.staffId, () => s.setStock(db, hospital.id, "O+", 4));
+  const [last] = await db.query(`select st.name, a.action from activity a join staff st on st.id = a.staff_id order by a.id desc limit 1`);
+  assert.deepEqual(last, { name: "Nurse Rabia", action: "set O+ stock to 4" });
+
+  await fails(s.removeStaff(db, other.id, login.staffId!), /not on your staff list/);
+  await fails(s.setStaffPassword(db, other.id, login.staffId!, "password9"), /not on your staff list/);
+  await s.setStaffPassword(db, hospital.id, login.staffId!, "password2");
+  await fails(s.login(db, "rabia@x.pk", "password1"), /do not match/);
+  await db.query(`insert into sessions (token_hash, user_id, staff_id, expires_at) values ('s', $1, $2, now() + interval '1 day')`, [hospital.id, login.staffId]);
+  await s.removeStaff(db, hospital.id, login.staffId!);
+  assert.equal((await db.query(`select 1 from sessions`)).length, 0);
+  await fails(s.login(db, "rabia@x.pk", "password2"), /do not match/);
+  await s.addStaff(db, hospital.id, f);
+});
+
+test("a donor says when they will come, and can change it", async () => {
+  const id = await ask({ needed_by: addDays(today(), 3) }, hospital);
+  const d = await donor("B+");
+  await fails(s.acceptRequest(db, d, id, { agree: "on" }), /not a valid date/);
+  await fails(s.acceptRequest(db, d, id, { ...OK, visit_on: addDays(today(), 4) }), /needed-by/);
+  await fails(s.acceptRequest(db, d, id, { ...OK, visit_part: "midnight" }), /time of day/);
+  await s.acceptRequest(db, d, id, OK);
+  await s.changeVisit(db, d, id, { visit_on: addDays(today(), 2), visit_part: "evening" });
+  const [p] = await db.query(`select visit_on, visit_part from pledges`);
+  assert.deepEqual(p, { visit_on: addDays(today(), 2), visit_part: "evening" });
+  await fails(s.changeVisit(db, await donor("B+"), id, OK), /no active offer/);
+});
+
+test("the daily jobs remind donors and close old requests, once a day", async () => {
+  const reminders = async (id: number) => (await db.query<{ body: string }>(`select body from notifications where user_id = $1 and kind = 'remind'`, [id])).map((r) => r.body);
+  const id = await ask({ needed_by: addDays(today(), 3), units: 2 }, hospital);
+  const [coming, given] = [await donor("B+"), await donor("B+")];
+  await s.acceptRequest(db, coming, id, { ...OK, visit_on: addDays(today(), 1) });
+  await s.acceptRequest(db, given, id, OK);
+  await s.checkInDonor(db, hospital.id, (await pledge(given)).code, "donated");
+
+  assert.equal(await runDaily(db), true);
+  assert.equal(await runDaily(db), false);
+  assert.match((await reminders(coming))[0], /tomorrow/);
+  assert.equal((await reminders(given)).length, 0);
+
+  await db.query(`update donors set last_donation = $2 where user_id = $1`, [given, addDays(today(), -200)]);
+  await db.query(`update requests set needed_by = $2 where id = $1`, [id, addDays(today(), -5)]);
+  await runDaily(db, addDays(today(), 1));
+  await runDaily(db, addDays(today(), 2));
+  assert.deepEqual(await reminders(given), ["Your rest period is over, so you can give blood again."]);
+  assert.equal((await reminders(coming)).length, 1);
+  assert.equal((await request(id)).status, "cancelled");
+  assert.equal((await pledge(coming)).status, "released");
+});
+
+test("downloads cannot run formulas, and keep commas and phone numbers", () => {
+  const csv = toCsv([["a", "Name"], ["b", "Phone"]], [{ a: '=HYPERLINK("x"),y', b: "+92 300 1" }, { a: null, b: "-5" }]);
+  assert.equal(csv, `\uFEFFName,Phone\r\n"'=HYPERLINK(""x""),y",+92 300 1\r\n,-5\r\n`);
 });

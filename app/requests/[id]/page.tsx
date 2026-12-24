@@ -1,18 +1,18 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { acceptAction, alertMoreAction, closeRequestAction, issueStockAction, rejectRequestAction, verifyRequestAction, withdrawAction } from "@/app/actions";
+import { acceptAction, alertMoreAction, changeVisitAction, closeRequestAction, issueStockAction, rejectRequestAction, verifyRequestAction, withdrawAction } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
 import { Field, Select } from "@/components/fields";
 import { labelClass, LabelFace, RowMark } from "@/components/Label";
 import { currentUser } from "@/lib/auth";
-import { canGive, donorsFor, eligibility } from "@/lib/blood";
+import { canGive, donorsFor, eligibility, todayAtEarliest, todayAtLatest } from "@/lib/blood";
 import { getDb } from "@/lib/db";
-import { dueText, plural, showDate } from "@/lib/format";
+import { dueText, plural, showDate, showVisit } from "@/lib/format";
 import { amount, isBloodKind, KIND, summary, type Kind } from "@/lib/kinds";
 import { countryName } from "@/lib/places";
 import { fullRequest, pledgesFor, stockOf, type FullRequest, type PledgeRow } from "@/lib/queries";
 import { siteUrl } from "@/lib/site";
-import { asBloodDonor, isLive, waitingDonors, type Donor, type PledgeStatus, type User } from "@/lib/service";
+import { asBloodDonor, isLive, waitingDonors, type Donor, VISIT_PARTS, type PledgeStatus, type User, type VisitPart } from "@/lib/service";
 
 export const metadata = { title: "Request" };
 
@@ -121,10 +121,10 @@ async function DonorPanel({ r, user, live }: { r: FullRequest; user: User | null
 
   const db = await getDb();
   const [donor] = await db.query<Donor>(`select * from donors where user_id = $1`, [user.id]);
-  const active = await db.query<{ request_id: number; code: string; kind: Kind; quantity: number }>(
-    `select request_id, code, kind, quantity from pledges where donor_id = $1 and status = 'pledged'`, [user.id]);
+  const active = await db.query<{ request_id: number; code: string; kind: Kind; quantity: number } & Visit>(
+    `select request_id, code, kind, quantity, visit_on, visit_part from pledges where donor_id = $1 and status = 'pledged'`, [user.id]);
   const here = active.find((p) => p.request_id === r.id);
-  if (here) return <Ticket r={r} code={here.code} quantity={here.quantity} />;
+  if (here) return <Ticket r={r} code={here.code} quantity={here.quantity} visit={here} />;
   if (!live) return null;
 
   const left = r.units - r.units_filled - r.pledged;
@@ -149,6 +149,7 @@ async function DonorPanel({ r, user, live }: { r: FullRequest; user: User | null
       <ActionForm action={acceptAction}>
         <input type="hidden" name="id" value={r.id} />
         {KIND[kind].quantity && <Field label={kind === "funds" ? `Amount in ${r.currency}` : KIND[kind].quantity} name="quantity" type="number" min={1} max={left} hint={`Up to ${amount(r, left)} still needed`} />}
+        <VisitFields r={r} />
         <label className="check">
           <input type="checkbox" name="agree" required />
           <span>{PROMISE[kind]}</span>
@@ -170,16 +171,42 @@ const PROMISE: Partial<Record<Kind, string>> = {
   volunteer: "I will report to the hospital desk first, follow staff instructions and stay away if I feel ill.",
 };
 
-function Ticket({ r, code, quantity }: { r: FullRequest; code: string; quantity: number }) {
+type Visit = { visit_on: string | null; visit_part: VisitPart | null };
+
+const PARTS = VISIT_PARTS.map((p): [string, string] => [p, p[0].toUpperCase() + p.slice(1)]);
+
+function VisitFields({ r, visit }: { r: FullRequest; visit?: Visit }) {
+  // The donor's own today may already be a day ahead, but never later than the last day.
+  const now = todayAtEarliest() > r.needed_by! ? r.needed_by! : todayAtEarliest();
+  return (
+    <div className="grid2 full">
+      <Field label="Day you will come" name="visit_on" type="date" min={todayAtLatest()} max={r.needed_by!} defaultValue={visit?.visit_on ?? now} />
+      <Select label="Time of day" name="visit_part" options={PARTS} defaultValue={visit?.visit_part ?? ""} hint="Call the hospital for its opening hours" />
+    </div>
+  );
+}
+
+function Ticket({ r, code, quantity, visit }: { r: FullRequest; code: string; quantity: number; visit: Visit }) {
   const blood = isBloodKind(r.kind);
   return (
     <section className="ticket">
       <p>Show this code at the hospital {r.kind === "funds" ? "cash desk" : "desk"}</p>
       <strong className="code">{code}</strong>
+      <p><strong>{showVisit(visit)}</strong></p>
       <p>{!blood && `${amount(r, quantity)}. `}{r.hospital}, {r.address}, {r.city}</p>
       <p><a href={`tel:${r.hospital_phone}`}>Call {r.hospital_phone}</a></p>
       {blood && <p className="muted">Eat a meal, drink water and bring a photo ID.</p>}
       {r.kind === "funds" && <p className="muted">Pay only at the hospital, never to a person who messages you.</p>}
+      {r.needed_by && r.needed_by >= todayAtLatest() && (
+        <details>
+          <summary>Change when you come</summary>
+          <ActionForm action={changeVisitAction} className="stack">
+            <input type="hidden" name="id" value={r.id} />
+            <VisitFields r={r} visit={visit} />
+            <button className="btn btn-ghost">Save the new time</button>
+          </ActionForm>
+        </details>
+      )}
       <ActionForm action={withdrawAction} confirm="Withdraw? The hospital will look for another donor.">
         <input type="hidden" name="id" value={r.id} />
         <button className="link danger">I can no longer help</button>
@@ -199,6 +226,7 @@ function Donors({ r, pledges, showContact }: { r: FullRequest; pledges: PledgeRo
             <span className="grow">
               {showContact ? p.name : p.name.split(" ")[0]}
               {showContact && p.status === "pledged" && <>, <a href={`tel:${p.phone}`}>{p.phone}</a></>}
+              {p.status === "pledged" && <small>{showVisit(p)}</small>}
             </span>
             <span className="num">{amount(r, p.quantity)}</span>
             <span className="tag">{PLEDGE[p.status]}</span>
@@ -232,7 +260,7 @@ async function Supply({ r, live }: { r: FullRequest; live: boolean }) {
           <Field label="Units" name="units" type="number" min={1} max={r.units - r.units_filled} defaultValue={1} />
           <button className="btn btn-ghost">Issue units</button>
         </ActionForm>
-      ) : r.kind === "blood" && <p className="muted">You have no compatible blood in stock.</p>}
+      ) : r.kind === "blood" && <p className="muted">You have no compatible blood in stock. <Link href="/dashboard/stock#elsewhere">See what other hospitals hold</Link></p>}
     </section>
   );
 }

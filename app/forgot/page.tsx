@@ -14,6 +14,7 @@ export default function Forgot() {
         <Field label="Email" name="email" type="email" autoComplete="email" />
         <button className="btn">Send the link</button>
       </ActionForm>
+      <p className="muted">Hospital staff: ask the person who manages your hospital&apos;s account to set a new password for you.</p>
       <p><Link href="/login">Back to log in</Link></p>
     </div>
   );

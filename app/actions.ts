@@ -5,7 +5,8 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import * as account from "@/lib/account";
-import { endSession, requireUser, startSession } from "@/lib/auth";
+import { endSession, requireOwner, requireUser, startSession, type SessionUser } from "@/lib/auth";
+import { runDaily } from "@/lib/daily";
 import { getDb, isDemo, type DB } from "@/lib/db";
 import { plural } from "@/lib/format";
 import { deliverAlerts, mailOn } from "@/lib/mail";
@@ -15,11 +16,11 @@ import * as service from "@/lib/service";
 export type FormState = { error?: string; ok?: string };
 
 /** Turns rule violations into a message on the form. Anything else is a real bug and is thrown. */
-async function attempt(work: () => Promise<string | void>): Promise<FormState> {
+async function attempt(work: () => Promise<string | void>, user?: SessionUser): Promise<FormState> {
   try {
-    const ok = (await work()) ?? undefined;
+    const ok = (await service.actingStaff.run(user?.staff?.id ?? null, work)) ?? undefined;
     revalidatePath("/", "layout");
-    if (mailOn()) after(async () => deliverAlerts(await getDb()));
+    after(afterwards);
     return { ok };
   } catch (e) {
     if (e instanceof service.UserError) return { error: e.message };
@@ -27,12 +28,19 @@ async function attempt(work: () => Promise<string | void>): Promise<FormState> {
   }
 }
 
+/** Sends new alerts by email. It also does the day's reminders, for sites without a timer. */
+async function afterwards() {
+  const db = await getDb();
+  if (!isDemo()) await runDaily(db).catch((e: Error) => console.error("Daily jobs failed:", e.message));
+  await deliverAlerts(db);
+}
+
 async function as(role: service.Role, work: (db: DB, user: service.User) => Promise<string | void>) {
   const user = await requireUser();
   return attempt(async () => {
     if (user.role !== role) throw new service.UserError("Your account cannot do that.");
     return work(await getDb(), user);
-  });
+  }, user);
 }
 
 /** Checkbox groups become lists; every other field is a single value. */
@@ -55,7 +63,7 @@ export async function registerAction(_: FormState, form: FormData): Promise<Form
     // Generous, because a donation drive can sign up many people from one network.
     await service.limit(db, `signup:${ip}`, 60, 60);
     const id = await service.register(db, fieldsOf(form));
-    await startSession(id);
+    await startSession({ userId: id, staffId: null });
     if (mailOn()) after(() => confirmLater(db, { id, email: String(form.get("email")).trim().toLowerCase() }));
   });
   if (state.error) return state;
@@ -90,7 +98,7 @@ async function confirmLater(db: DB, user: { id: number; email: string }) {
 }
 
 export async function resendConfirmationAction(_: FormState, _form: FormData): Promise<FormState> {
-  const user = await requireUser();
+  const user = await requireOwner();
   return attempt(async () => {
     if (!mailOn()) throw new service.UserError("Email is not set up on this site yet.");
     if (user.confirmed) return "Your email is already confirmed.";
@@ -122,20 +130,20 @@ export async function resetAction(_: FormState, form: FormData): Promise<FormSta
 // ---------- Profile ----------
 
 export async function profileAction(_: FormState, form: FormData): Promise<FormState> {
-  const user = await requireUser();
+  const user = await requireOwner();
   return attempt(async () => {
     await service.updateProfile(await getDb(), user, fieldsOf(form));
     return "Profile saved.";
   });
 }
 export async function changeLoginAction(_: FormState, form: FormData): Promise<FormState> {
-  const user = await requireUser();
+  const user = await requireOwner();
   return attempt(async () => {
     if (isDemo() && isDemoAccount(user.email))
       throw new service.UserError("Demo accounts are shared, so their login cannot be changed. Sign up to try this.");
     const db = await getDb();
     await service.changeLogin(db, user, fieldsOf(form));
-    await startSession(user.id);
+    await startSession({ userId: user.id, staffId: null });
     const email = String(form.get("email")).trim().toLowerCase();
     if (mailOn() && email !== user.email) after(() => confirmLater(db, { id: user.id, email }));
     return "Login details saved. Your other devices were logged out.";
@@ -143,13 +151,13 @@ export async function changeLoginAction(_: FormState, form: FormData): Promise<F
 }
 
 export async function emailAlertsAction(_: FormState, form: FormData): Promise<FormState> {
-  const user = await requireUser();
+  const user = await requireOwner();
   return attempt(async () => {
     await service.setEmailAlerts(await getDb(), user.id, form.get("on") === "1");
   });
 }
 export async function deleteAccountAction(_: FormState, form: FormData): Promise<FormState> {
-  const user = await requireUser();
+  const user = await requireOwner();
   const state = await attempt(async () => {
     if (isDemo() && isDemoAccount(user.email)) throw new service.UserError("Demo accounts are shared, so they cannot be deleted.");
     await account.deleteAccount(await getDb(), user, fieldsOf(form));
@@ -163,6 +171,12 @@ export async function deleteAccountAction(_: FormState, form: FormData): Promise
 
 export async function acceptAction(_: FormState, form: FormData) {
   return as("donor", (db, user) => service.acceptRequest(db, user.id, idOf(form), fieldsOf(form)));
+}
+export async function changeVisitAction(_: FormState, form: FormData) {
+  return as("donor", async (db, user) => {
+    await service.changeVisit(db, user.id, idOf(form), fieldsOf(form));
+    return "Saved. The hospital can see the new time.";
+  });
 }
 export async function withdrawAction(_: FormState, form: FormData) {
   return as("donor", (db, user) => service.withdrawPledge(db, user.id, idOf(form)));
@@ -191,13 +205,13 @@ export async function createRequestAction(_: FormState, form: FormData): Promise
   const state = await attempt(async () => {
     if (user.role === "admin") throw new service.UserError("Admin accounts cannot make requests.");
     id = await service.createRequest(await getDb(), user, fieldsOf(form));
-  });
+  }, user);
   if (state.error) return state;
   redirect(`/requests/${id}`);
 }
 export async function closeRequestAction(_: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
-  return attempt(async () => service.closeRequest(await getDb(), user.id, idOf(form)));
+  return attempt(async () => service.closeRequest(await getDb(), user.id, idOf(form)), user);
 }
 
 // ---------- Hospitals ----------
@@ -239,6 +253,35 @@ export async function stockAction(_: FormState, form: FormData) {
 export async function issueStockAction(_: FormState, form: FormData) {
   return as("hospital", (db, user) =>
     service.issueStock(db, user.id, idOf(form), form.get("blood_group"), form.get("units")));
+}
+
+// ---------- Hospital staff ----------
+
+async function asOwner(work: (db: DB, hospitalId: number) => Promise<string | void>) {
+  await requireOwner();
+  return as("hospital", (db, user) => work(db, user.id));
+}
+export async function addStaffAction(_: FormState, form: FormData) {
+  return asOwner(async (db, id) => `${await service.addStaff(db, id, fieldsOf(form))} can log in now. Give them their email and password in person.`);
+}
+export async function removeStaffAction(_: FormState, form: FormData) {
+  return asOwner((db, id) => service.removeStaff(db, id, idOf(form)));
+}
+export async function staffPasswordAction(_: FormState, form: FormData) {
+  return asOwner(async (db, id) => {
+    await service.setStaffPassword(db, id, idOf(form), form.get("password"));
+    return "New password saved. They were logged out.";
+  });
+}
+export async function ownStaffPasswordAction(_: FormState, form: FormData): Promise<FormState> {
+  const { id, staff } = await requireUser();
+  return attempt(async () => {
+    if (!staff) throw new service.UserError("Your account cannot do that.");
+    if (isDemo() && isDemoAccount(staff.email)) throw new service.UserError("Demo accounts are shared, so their login cannot be changed.");
+    await service.changeOwnStaffPassword(await getDb(), staff, fieldsOf(form));
+    await startSession({ userId: id, staffId: staff.id });
+    return "Password saved. Your other devices were logged out.";
+  });
 }
 
 // ---------- Admin and notifications ----------

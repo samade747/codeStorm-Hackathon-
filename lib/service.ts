@@ -1,5 +1,6 @@
 // Every rule that changes data lives here. Pages and server actions call these
 // functions; the tests call them directly.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomInt } from "node:crypto";
 import {
   addDays, canGive, donorsFor, eligibility, firstCall, isGroup, rankDonors, today, todayAtEarliest, todayAtLatest,
@@ -95,9 +96,12 @@ export function notify(q: Q, userIds: number[], requestId: number | null, kind: 
   );
 }
 
-/** Records an action for the admin's activity list. Never include a patient's name. */
+/** The staff member behind the current action, so that the activity list can name them. */
+export const actingStaff = new AsyncLocalStorage<number | null>();
+
+/** Records an action for the activity list. Never include a patient's name. */
 export const log = (q: Q, actorId: number, action: string) =>
-  q.query(`insert into activity (actor_id, action) values ($1, $2)`, [actorId, action]);
+  q.query(`insert into activity (actor_id, staff_id, action) values ($1, $2, $3)`, [actorId, actingStaff.getStore() ?? null, action]);
 
 /** Refuses once a key has been used too often. Every call counts as one use. */
 export async function limit(db: DB, key: string, max: number, minutes: number) {
@@ -161,6 +165,7 @@ export async function register(db: DB, f: Fields): Promise<number> {
   const hash = await hashPassword(password);
 
   return db.tx(async (q) => {
+    if (await staffUses(q, email)) throw new UserError("That email already has an account. Log in instead.");
     const user = first(
       await q.query<{ id: number }>(
         `insert into users (role, name, email, phone, country, city, password_hash, consented_at)
@@ -187,10 +192,15 @@ export async function register(db: DB, f: Fields): Promise<number> {
   });
 }
 
+const staffUses = async (q: Q, email: string) => (await q.query(`select 1 from staff where email = $1`, [email])).length > 0;
+
 const MAX_FAILURES = 8;
 
+/** Who logged in. Staff act for their hospital, so userId is the hospital's account. */
+export type Login = { userId: number; staffId: number | null };
+
 /** Checks a password, and slows down repeated guesses for the same email. */
-export async function verifyPassword(db: DB, email: string, password: unknown, mismatch: string): Promise<number> {
+export async function verifyPassword(db: DB, email: string, password: unknown, mismatch: string): Promise<Login> {
   const recent = await db.query<{ n: number }>(
     `select count(*)::int n from attempts where key = $1 and at > now() - interval '15 minutes'`,
     [`login:${email}`],
@@ -198,8 +208,9 @@ export async function verifyPassword(db: DB, email: string, password: unknown, m
   if (recent[0].n >= MAX_FAILURES)
     throw new UserError("Too many attempts. Wait 15 minutes and try again.");
   const user = first(
-    await db.query<{ id: number; password_hash: string }>(
-      `select id, password_hash from users where email = $1`, [email],
+    await db.query<Login & { password_hash: string }>(
+      `select id "userId", null::int "staffId", password_hash from users where email = $1
+       union all select hospital_id, id, password_hash from staff where email = $1 and active`, [email],
     ),
   );
   if (!user || !(await checkPassword(String(password ?? ""), user.password_hash))) {
@@ -207,7 +218,7 @@ export async function verifyPassword(db: DB, email: string, password: unknown, m
     throw new UserError(mismatch);
   }
   await db.query(`delete from attempts where key = $1`, [`login:${email}`]);
-  return user.id;
+  return { userId: user.userId, staffId: user.staffId };
 }
 
 export const login = (db: DB, email: unknown, password: unknown) =>
@@ -219,11 +230,11 @@ export async function changeLogin(db: DB, user: User, f: Fields) {
   const next = f.new_password ? await hashPassword(newPassword(f.new_password)) : null;
   await verifyPassword(db, user.email, f.current_password, "Your current password is not correct.");
   await db.tx(async (q) => {
-    if ((await q.query(`select 1 from users where email = $1 and id <> $2`, [email, user.id])).length)
+    if ((await q.query(`select 1 from users where email = $1 and id <> $2`, [email, user.id])).length || (await staffUses(q, email)))
       throw new UserError("Another account already uses that email.");
     await q.query(`update users set email = $2, password_hash = coalesce($3, password_hash),
          email_confirmed_at = case when email = $2 then email_confirmed_at end where id = $1`, [user.id, email, next]);
-    await q.query(`delete from sessions where user_id = $1`, [user.id]);
+    await q.query(`delete from sessions where user_id = $1 and staff_id is null`, [user.id]);
     await log(q, user.id, "changed their login details");
   });
 }
@@ -276,6 +287,58 @@ export const setAvailable = (db: DB, donorId: number, available: boolean) =>
 
 export const setEmailAlerts = (db: DB, userId: number, on: boolean) =>
   db.query(`update users set email_alerts = $2 where id = $1`, [userId, on]);
+
+// ---------- Hospital staff ----------
+
+export async function addStaff(db: DB, hospitalId: number, f: Fields): Promise<string> {
+  const name = text(f.name, "Full name");
+  const email = emailAddress(f.email);
+  const hash = await hashPassword(newPassword(f.password));
+  await db.tx(async (q) => {
+    await requireVerified(q, hospitalId);
+    if ((await q.query(`select 1 from users where email = $1`, [email])).length)
+      throw new UserError("That email already has an account. Use another one.");
+    const added = await q.query(
+      `insert into staff (hospital_id, name, email, password_hash) values ($1,$2,$3,$4) on conflict (email) do nothing returning id`,
+      [hospitalId, name, email, hash]);
+    if (!added.length) throw new UserError("That email already has an account. Use another one.");
+    await log(q, hospitalId, `added ${name} to the staff`);
+  });
+  return name;
+}
+
+/** Ends a staff member's access at once. Their name stays on what they did. */
+export async function removeStaff(db: DB, hospitalId: number, staffId: number) {
+  await db.tx(async (q) => {
+    const s = first(await q.query<{ name: string }>(
+      `update staff set active = false, email = 'removed-' || id, password_hash = '' where id = $1 and hospital_id = $2 and active returning name`,
+      [staffId, hospitalId]));
+    if (!s) throw new UserError("That person is not on your staff list.");
+    await q.query(`delete from sessions where staff_id = $1`, [staffId]);
+    await log(q, hospitalId, `removed ${s.name} from the staff`);
+  });
+}
+
+/** The hospital's main account sets a new password for someone who forgot theirs. */
+export async function setStaffPassword(db: DB, hospitalId: number, staffId: number, password: unknown) {
+  const hash = await hashPassword(newPassword(password));
+  await db.tx(async (q) => {
+    const s = first(await q.query<{ name: string }>(
+      `update staff set password_hash = $3 where id = $1 and hospital_id = $2 and active returning name`, [staffId, hospitalId, hash]));
+    if (!s) throw new UserError("That person is not on your staff list.");
+    await q.query(`delete from sessions where staff_id = $1`, [staffId]);
+    await log(q, hospitalId, `set a new password for ${s.name}`);
+  });
+}
+
+export async function changeOwnStaffPassword(db: DB, staff: { id: number; email: string }, f: Fields) {
+  const hash = await hashPassword(newPassword(f.new_password));
+  await verifyPassword(db, staff.email, f.current_password, "Your current password is not correct.");
+  await db.tx(async (q) => {
+    await q.query(`update staff set password_hash = $2 where id = $1`, [staff.id, hash]);
+    await q.query(`delete from sessions where staff_id = $1`, [staff.id]);
+  });
+}
 
 /** Approves, rejects, suspends or restores a hospital. */
 export async function reviewHospital(db: DB, adminId: number, hospitalId: number, approve: boolean) {
@@ -392,7 +455,10 @@ export async function createRequest(db: DB, user: User, f: Fields): Promise<numb
       [user.id, hospitalId, values.patient, kind, values.item, values.group, values.units, values.urgency,
         values.needed, values.note, own ? "open" : "pending", h.currency],
     );
-    if (own) await callFirst(q, r);
+    if (own) {
+      await callFirst(q, r);
+      await log(q, hospitalId, `opened request ${r.id}`);
+    }
     else await notify(q, [hospitalId], r.id, "review", `New request to check: ${summary(r)} for ${r.patient_name}.`);
     return r.id;
   });
@@ -435,7 +501,7 @@ export async function alertMore(db: DB, hospitalId: number, id: number): Promise
   });
 }
 
-async function releasePledges(q: Q, requestId: number, message: string) {
+export async function releasePledges(q: Q, requestId: number, message: string) {
   const freed = await q.query<{ donor_id: number }>(
     `update pledges set status = 'released', closed_at = now()
      where request_id = $1 and status = 'pledged' returning donor_id`, [requestId],
@@ -474,6 +540,16 @@ async function fill(q: Q, r: BloodRequest, units: number) {
 const CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L
 const newCode = () => Array.from({ length: 6 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join("");
 
+export const VISIT_PARTS = ["morning", "afternoon", "evening"] as const;
+export type VisitPart = (typeof VISIT_PARTS)[number];
+
+/** When the donor plans to come: on or before the day the request ends. */
+function visitFields(f: Fields, r: BloodRequest) {
+  const on = date(f.visit_on, "The day you will come");
+  if (on < todayAtLatest() || on > r.needed_by!) throw new UserError("Choose a day from today until the needed-by date.");
+  return { on, part: oneOf<VisitPart>(f.visit_part, VISIT_PARTS, "time of day") };
+}
+
 export async function acceptRequest(db: DB, donorId: number, requestId: number, f: Fields) {
   if (!f.agree) throw new UserError("Confirm the statement first.");
   await db.tx(async (q) => {
@@ -506,10 +582,25 @@ export async function acceptRequest(db: DB, donorId: number, requestId: number, 
     if (left <= 0) throw new UserError("Enough donors have already offered. Thank you.");
     const quantity = isBloodKind(r.kind) ? 1 : whole(f.quantity, KIND[r.kind].quantity!, 1, left);
 
-    await q.query(`insert into pledges (request_id, donor_id, kind, quantity, code) values ($1,$2,$3,$4,$5)`,
-      [requestId, donorId, r.kind, quantity, newCode()]);
+    const visit = visitFields(f, r);
+
+    await q.query(`insert into pledges (request_id, donor_id, kind, quantity, code, visit_on, visit_part) values ($1,$2,$3,$4,$5,$6,$7)`,
+      [requestId, donorId, r.kind, quantity, newCode(), visit.on, visit.part]);
     await notify(q, [...new Set([r.requester_id, r.hospital_id])], requestId, "update",
       `A donor offered ${amount(r, quantity)} for ${r.patient_name}.`);
+  });
+}
+
+export async function changeVisit(db: DB, donorId: number, requestId: number, f: Fields) {
+  await db.tx(async (q) => {
+    const r = await lockRequest(q, requestId);
+    if (!r) throw new UserError("Request not found.");
+    const visit = visitFields(f, r);
+    const moved = await q.query(
+      `update pledges set visit_on = $3, visit_part = $4, reminded = false
+       where donor_id = $1 and request_id = $2 and status = 'pledged' returning id`, [donorId, requestId, visit.on, visit.part]);
+    if (!moved.length) throw new UserError("You have no active offer here.");
+    await notify(q, [r.hospital_id], r.id, "update", `A donor for ${r.patient_name} changed when they will come.`);
   });
 }
 

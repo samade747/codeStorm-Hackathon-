@@ -186,6 +186,20 @@ a.label:hover { box-shadow: 0 0 0 3px var(--ink); }
 .alarm b { color: var(--alarm); }
 .case { text-decoration: none; align-content: start; }
 
+.held { display: flex; flex-wrap: wrap; gap: .5rem .9rem; }
+.held span:not(.mark, .mark *) { display: inline-flex; align-items: center; gap: .35rem; }
+.full { width: 100%; }
+.ticket details { width: 100%; }
+.ticket .stack { text-align: left; }
+.certificate { display: grid; gap: 1.2rem; justify-items: center; text-align: center; background: var(--card); border: 2px solid var(--ink); border-radius: 6px; padding: clamp(2rem, 8vw, 4rem) 1.5rem; }
+.certificate::before { content: ""; justify-self: stretch; height: 16px; background: var(--alarm); }
+.gift { font-size: 1.5rem; font-weight: 750; }
+@media print {
+  .top, footer, .notice, .no-print { display: none; }
+  body { background: #fff; }
+  * { print-color-adjust: exact; }
+}
+
 /* Working screens */
 .notice { max-width: none; padding: .7rem 1rem; background: var(--abo-A); text-align: center; font-weight: 600; }
 .empty { padding: 1.2rem; border: 1px dashed #97a2af; border-radius: 4px; max-width: none; }

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { SCHEMA } from "./schema";
 
@@ -56,10 +57,18 @@ export async function openPostgres(url: string): Promise<DB> {
     close: () => pool.end(),
   };
 
-  // Serialise first-time setup when several server instances start together.
+  // Set up the tables only when they changed, because that briefly locks them. The lock
+  // serialises setup when several server instances start together.
+  const version = createHash("sha256").update(SCHEMA).digest("hex");
   const client = await pool.connect();
   try {
-    await client.query(`begin; select pg_advisory_xact_lock(727001); ${SCHEMA} commit;`);
+    await client.query("begin; select pg_advisory_xact_lock(727001); create table if not exists schema_version (version text not null);");
+    if ((await client.query("select version from schema_version")).rows[0]?.version !== version) {
+      await client.query(SCHEMA);
+      await client.query("delete from schema_version");
+      await client.query("insert into schema_version values ($1)", [version]);
+    }
+    await client.query("commit");
   } catch (e) {
     await client.query("rollback").catch(() => {});
     throw e;

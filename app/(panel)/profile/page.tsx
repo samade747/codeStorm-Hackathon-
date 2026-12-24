@@ -9,7 +9,7 @@ import { plural, ROLE, showDate } from "@/lib/format";
 import { mailOn } from "@/lib/mail";
 import { countryName, countryOptions, currencyOptions } from "@/lib/places";
 import type { Donor } from "@/lib/service";
-import { changeLoginAction, deleteAccountAction, emailAlertsAction, profileAction, resendConfirmationAction } from "@/app/actions";
+import { changeLoginAction, deleteAccountAction, emailAlertsAction, profileAction, ownStaffPasswordAction, resendConfirmationAction } from "@/app/actions";
 
 export const metadata = { title: "Your profile" };
 
@@ -20,6 +20,7 @@ type Hospital = { address: string; license_no: string; currency: string; status:
 
 export default async function Profile() {
   const user = await requireUser();
+  if (user.staff) return <StaffProfile staff={user.staff} hospital={user.name} />;
   const db = await getDb();
   const [s] = await db.query<Summary>(
     `select (u.created_at at time zone 'UTC')::date joined,
@@ -109,6 +110,25 @@ export default async function Profile() {
           </ActionForm>
         </details>
       )}
+    </div>
+  );
+}
+
+/** Staff only manage their own password. The hospital's main account controls the rest. */
+function StaffProfile({ staff, hospital }: { staff: { name: string; email: string }; hospital: string }) {
+  return (
+    <div className="medium">
+      <header><h1>{staff.name}</h1><p className="muted">Staff, {hospital}. You log in as {staff.email}.</p></header>
+      <section className="panel">
+        <h2>Change your password</h2>
+        <ActionForm action={ownStaffPasswordAction} className="stack">
+          <div className="grid2">
+            <Field label="Current password" name="current_password" type="password" autoComplete="current-password" />
+            <Field label="New password" name="new_password" type="password" minLength={8} autoComplete="new-password" hint="At least 8 characters" />
+          </div>
+          <button className="btn">Save password</button>
+        </ActionForm>
+      </section>
     </div>
   );
 }

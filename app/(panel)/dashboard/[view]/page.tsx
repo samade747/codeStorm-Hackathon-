@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { AdminAccounts, AdminActivity, AdminHospitals } from "@/components/panels/admin";
 import { DonorCard, DonorDonations, DonorHelp } from "@/components/panels/donor";
 import { MyRequests } from "@/components/panels/family";
-import { HospitalDonations, HospitalRequests, HospitalStock } from "@/components/panels/hospital";
+import { HospitalActivity, HospitalDonations, HospitalRequests, HospitalStaff, HospitalStock } from "@/components/panels/hospital";
 import { currentUser, requireUser } from "@/lib/auth";
 import { VIEWS } from "@/lib/panel";
 import { hospitalStatus } from "@/lib/queries";
@@ -17,7 +17,7 @@ type View = (props: { user: User }) => ReactNode | Promise<ReactNode>;
 const SCREENS: Record<Role, Record<string, View>> = {
   donor: { help: DonorHelp, donations: DonorDonations, requests: MyRequests, card: DonorCard },
   requester: { requests: MyRequests },
-  hospital: { requests: HospitalRequests, donations: HospitalDonations, stock: HospitalStock },
+  hospital: { requests: HospitalRequests, donations: HospitalDonations, stock: HospitalStock, activity: HospitalActivity, staff: HospitalStaff },
   admin: { hospitals: AdminHospitals, accounts: AdminAccounts, activity: AdminActivity },
 };
 
@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function DashboardView({ params }: Props) {
   const user = await requireUser();
   const { view } = await params;
-  if (!Object.hasOwn(SCREENS[user.role], view)) notFound();
+  if (!Object.hasOwn(SCREENS[user.role], view) || (view === "staff" && user.staff)) notFound();
   if (user.role === "hospital" && (await hospitalStatus(user.id)) !== "verified") redirect("/dashboard");
   const Screen = SCREENS[user.role][view];
   return <Screen user={user} />;

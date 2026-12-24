@@ -1,14 +1,14 @@
 import { reviewHospitalAction } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
-import { LocalTime } from "@/components/LocalTime";
 import { todayAtLatest } from "@/lib/blood";
 import { getDb } from "@/lib/db";
 import { plural, ROLE, showDate } from "@/lib/format";
 import { KIND, type Kind } from "@/lib/kinds";
 import { mailOn } from "@/lib/mail";
 import { countryName } from "@/lib/places";
+import { activityOf } from "@/lib/queries";
 import type { Role } from "@/lib/service";
-import { Tiles } from "./shared";
+import { ActivityRows, Tiles } from "./shared";
 
 type Hospital = { id: number; name: string; country: string; city: string; phone: string; address: string; license_no: string; status: string; email: string; confirmed: boolean };
 
@@ -83,7 +83,7 @@ export async function AdminHospitals() {
   const hospitals = await hospitalList();
   return (
     <section>
-      <h1>Hospitals</h1>
+      <div className="between"><h1>Hospitals</h1><a href="/export/hospitals" className="btn btn-ghost" download>Download as a spreadsheet</a></div>
       <p className="lead">Check each licence with the health authority before you approve it.</p>
       {hospitals.length ? <HospitalRows items={hospitals} /> : <p className="empty">No hospital has signed up yet. New ones wait here for your approval.</p>}
     </section>
@@ -115,16 +115,11 @@ export async function AdminAccounts() {
 }
 
 export async function AdminActivity() {
-  const activity = await (await getDb()).query<{ id: number; at: Date; name: string; actor_id: number; action: string }>(
-    `select a.id, a.at, a.actor_id, a.action, u.name from activity a join users u on u.id = a.actor_id order by a.id desc limit 100`);
+  const items = await activityOf(null);
   return (
     <section>
-      <h1>Recent activity</h1>
-      {activity.length ? (
-        <ul className="rows">{activity.map((a) => (
-          <li key={a.id}><span className="grow"><strong>{a.name}</strong><small>Account {a.actor_id} {a.action}</small></span><LocalTime at={new Date(a.at).toISOString()} /></li>
-        ))}</ul>
-      ) : <p className="empty">Confirmations, donations and stock changes appear here.</p>}
+      <div className="between"><h1>Recent activity</h1><a href="/export/activity" className="btn btn-ghost" download>Download as a spreadsheet</a></div>
+      {items.length ? <ActivityRows items={items} everywhere /> : <p className="empty">Confirmations, donations and stock changes appear here.</p>}
     </section>
   );
 }
