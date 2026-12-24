@@ -28,8 +28,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
               <>
                 <Link href="/dashboard">Dashboard</Link>
                 <Link href="/notifications">Alerts{unread > 0 && <b className="badge">{unread}<span className="sr"> unread</span></b>}</Link>
-                <Link href="/profile">Profile</Link>
-                <form action={logoutAction} className="wide-only"><button className="link">Log out</button></form>
+                <form action={logoutAction}><button className="link">Log out</button></form>
               </>
             ) : (
               <>

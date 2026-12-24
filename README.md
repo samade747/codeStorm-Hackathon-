@@ -30,6 +30,7 @@ One Next.js app with a Postgres database.
 | `lib/service.ts` | Every action that changes data, with its permission checks |
 | `lib/account.ts` | Email links, password reset, the first admin, account deletion |
 | `lib/mail.ts` | Sending email, including alerts |
+| `components/panels`, `lib/panel.ts` | The dashboard of each role, and its side menu |
 | `lib/queries.ts` | What each page reads, including which fields are public |
 | `lib/schema.ts` | Database tables, created on first start |
 | `app/` | Pages, and `actions.ts`, which connects forms to the service |

@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { PublicRequest } from "@/components/Label";
 import { canGive, todayAtLatest, type Group } from "./blood";
 import { getDb } from "./db";
@@ -87,4 +88,27 @@ export async function unreadCount(userId: number): Promise<number> {
     `select count(*)::int n from notifications where user_id = $1 and not read`, [userId],
   );
   return rows[0].n;
+}
+
+export type Alert = { id: number; request_id: number | null; kind: string; body: string; read: boolean; created_at: Date };
+
+export const alertsFor = async (userId: number, limit: number): Promise<Alert[]> =>
+  (await getDb()).query(`select id, request_id, kind, body, read, created_at from notifications where user_id = $1 order by id desc limit $2`, [userId, limit]);
+
+/** Asked by both the menu and the page, so it is looked up once for each visit. */
+export const hospitalStatus = cache(async (userId: number): Promise<"pending" | "verified" | "rejected"> => {
+  const [h] = await (await getDb()).query<{ status: "pending" | "verified" | "rejected" }>(`select status from hospitals where user_id = $1`, [userId]);
+  return h.status;
+});
+
+export type HospitalPledge = Pick<PledgeRow, "id" | "name" | "phone" | "quantity" | "kind"> & {
+  request_id: number; patient_name: string; item: string; currency: string; blood_group: Group | null; closed_at: Date | null;
+};
+
+/** Donors on their way to one hospital, or the donations it has recorded, newest first. */
+export async function donorsAt(hospitalId: number, status: "pledged" | "donated"): Promise<HospitalPledge[]> {
+  return (await getDb()).query(
+    `select p.id, p.request_id, u.name, u.phone, p.quantity, p.closed_at, r.patient_name, r.kind, r.item, r.currency, r.blood_group
+     from pledges p join requests r on r.id = p.request_id join users u on u.id = p.donor_id
+     where r.hospital_id = $1 and p.status = $2 order by coalesce(p.closed_at, p.created_at) desc, p.id desc limit 100`, [hospitalId, status]);
 }

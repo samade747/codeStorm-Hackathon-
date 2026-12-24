@@ -1,0 +1,59 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { LocalTime } from "@/components/LocalTime";
+import { RowMark } from "@/components/Label";
+import { dueText, URGENCY } from "@/lib/format";
+import { amount, count, summary } from "@/lib/kinds";
+import { alertsFor, type OwnRequest } from "@/lib/queries";
+
+export const STATUS = { pending: "To confirm", open: "Open", fulfilled: "Secured", rejected: "Not confirmed", cancelled: "Closed" };
+
+export function RequestRows({ items, showHospital = true }: { items: OwnRequest[]; showHospital?: boolean }) {
+  return (
+    <ul className="rows">
+      {items.map((r) => (
+        <li key={r.id}>
+          <RowMark r={r} />
+          <Link href={`/requests/${r.id}`} className="grow"><strong>{r.patient_name}</strong><small>{summary(r)}{showHospital && `, ${r.hospital}`}. {dueText(r.needed_by)}</small></Link>
+          <span className={`urgency ${r.urgency}`}>{URGENCY[r.urgency]}</span>
+          {r.kind !== "organ" && <span className="num">{count(r.units_filled)} of {amount(r, r.units)}</span>}
+          <span className="tag">{STATUS[r.status]}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The numbers at the top of an overview. Each one opens the page behind it. */
+export function Tiles({ items }: { items: { label: string; value: ReactNode; href: string; alarm?: boolean }[] }) {
+  return (
+    <ul className="tiles" aria-label="Your numbers">
+      {items.map((t) => (
+        <li key={t.label}><Link href={t.href} className={t.alarm ? "tile alarm" : "tile"}><span>{t.label}</span><b>{t.value}</b></Link></li>
+      ))}
+    </ul>
+  );
+}
+
+export function AlertList({ alerts }: { alerts: Awaited<ReturnType<typeof alertsFor>> }) {
+  return (
+    <ul className="alerts">
+      {alerts.map((n) => (
+        <li key={n.id} className={n.read ? "" : "unread"}>
+          <Link href={n.request_id ? `/requests/${n.request_id}` : "/dashboard"}>{n.body}</Link>
+          <LocalTime at={new Date(n.created_at).toISOString()} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export async function LatestAlerts({ userId }: { userId: number }) {
+  const alerts = await alertsFor(userId, 3);
+  return (
+    <section>
+      <div className="between"><h2>Latest alerts</h2>{alerts.length > 0 && <Link href="/notifications">See all alerts</Link>}</div>
+      {alerts.length ? <AlertList alerts={alerts} /> : <p className="empty">No alerts yet.</p>}
+    </section>
+  );
+}

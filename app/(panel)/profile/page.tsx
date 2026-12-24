@@ -5,15 +5,14 @@ import { GroupMark } from "@/components/Label";
 import { requireUser } from "@/lib/auth";
 import { today } from "@/lib/blood";
 import { getDb } from "@/lib/db";
-import { plural, showDate } from "@/lib/format";
+import { plural, ROLE, showDate } from "@/lib/format";
 import { mailOn } from "@/lib/mail";
 import { countryName, countryOptions, currencyOptions } from "@/lib/places";
-import type { Donor, Role } from "@/lib/service";
-import { changeLoginAction, deleteAccountAction, emailAlertsAction, logoutAction, profileAction, resendConfirmationAction } from "../actions";
+import type { Donor } from "@/lib/service";
+import { changeLoginAction, deleteAccountAction, emailAlertsAction, profileAction, resendConfirmationAction } from "@/app/actions";
 
 export const metadata = { title: "Your profile" };
 
-const ROLE: Record<Role, string> = { donor: "Donor", requester: "Patient or family", hospital: "Hospital", admin: "Admin" };
 const CHECKED = { pending: "Waiting for approval", verified: "Verified", rejected: "Not verified" };
 
 type Summary = { joined: string; donations: number; requests: number };
@@ -110,8 +109,6 @@ export default async function Profile() {
           </ActionForm>
         </details>
       )}
-
-      <form action={logoutAction}><button className="btn btn-ghost">Log out</button></form>
     </div>
   );
 }

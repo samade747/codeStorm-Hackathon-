@@ -1,0 +1,37 @@
+import type { Metadata } from "next";
+import { notFound, redirect } from "next/navigation";
+import type { ReactNode } from "react";
+import { AdminAccounts, AdminActivity, AdminHospitals } from "@/components/panels/admin";
+import { DonorCard, DonorDonations, DonorHelp } from "@/components/panels/donor";
+import { MyRequests } from "@/components/panels/family";
+import { HospitalDonations, HospitalRequests, HospitalStock } from "@/components/panels/hospital";
+import { currentUser, requireUser } from "@/lib/auth";
+import { VIEWS } from "@/lib/panel";
+import { hospitalStatus } from "@/lib/queries";
+import type { Role, User } from "@/lib/service";
+
+type Props = { params: Promise<{ view: string }> };
+type View = (props: { user: User }) => ReactNode | Promise<ReactNode>;
+
+/** Which screen each role opens. A screen that is not listed for a role does not exist for it. */
+const SCREENS: Record<Role, Record<string, View>> = {
+  donor: { help: DonorHelp, donations: DonorDonations, requests: MyRequests, card: DonorCard },
+  requester: { requests: MyRequests },
+  hospital: { requests: HospitalRequests, donations: HospitalDonations, stock: HospitalStock },
+  admin: { hospitals: AdminHospitals, accounts: AdminAccounts, activity: AdminActivity },
+};
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { view } = await params;
+  const user = await currentUser();
+  return { title: user ? VIEWS[user.role].find(([path]) => path === view)?.[1] : undefined };
+}
+
+export default async function DashboardView({ params }: Props) {
+  const user = await requireUser();
+  const { view } = await params;
+  if (!Object.hasOwn(SCREENS[user.role], view)) notFound();
+  if (user.role === "hospital" && (await hospitalStatus(user.id)) !== "verified") redirect("/dashboard");
+  const Screen = SCREENS[user.role][view];
+  return <Screen user={user} />;
+}

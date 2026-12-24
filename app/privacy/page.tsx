@@ -18,7 +18,7 @@ export default function Privacy() {
         <li><strong>The hospital</strong> named in a request sees the patient, the family&apos;s contact, and the name and number of each donor who accepts.</li>
         <li><strong>The family</strong> sees a donor&apos;s first name only.</li>
         <li><strong>Hospitals with your organ card code</strong> can open your card. We tell you each time.</li>
-        <li><strong>The site&apos;s admin</strong> sees hospital details and a list of actions by account number.</li>
+        <li><strong>The site&apos;s admin</strong> sees hospital details, a list of actions, and each account&apos;s number, type, city and joining date. Not your name, contact or health details.</li>
       </ul>
       <p>We do not sell your details or use them for advertising. Our hosting, database and email providers store or carry them for us.</p>
       <h2>Your choices</h2>
