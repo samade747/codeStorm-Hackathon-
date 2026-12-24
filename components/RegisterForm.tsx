@@ -43,6 +43,10 @@ export function RegisterForm({ countries, currencies, today, initial }: {
         )}
       </div>
       {role === "donor" && <DonorFields today={today} />}
+      <label className="check">
+        <input type="checkbox" name="consent" required />
+        <span>I agree to how Qatra uses my details, as the <a href="/privacy" target="_blank">privacy notice</a> explains.</span>
+      </label>
       <button className="btn">Create account</button>
     </ActionForm>
   );

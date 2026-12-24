@@ -12,5 +12,6 @@ export async function hashPassword(password: string): Promise<string> {
 
 export async function checkPassword(password: string, stored: string): Promise<boolean> {
   const [salt, key] = stored.split(":").map((p) => Buffer.from(p, "hex"));
+  if (!salt?.length || key?.length !== 64) return false; // a deleted account has no password
   return timingSafeEqual(await derive(password, salt), key);
 }

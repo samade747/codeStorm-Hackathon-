@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { currentUser } from "@/lib/auth";
+import { mailOn } from "@/lib/mail";
 import { unreadCount } from "@/lib/queries";
 import { logoutAction } from "./actions";
 
@@ -38,9 +39,13 @@ export default async function Layout({ children }: { children: ReactNode }) {
             )}
           </nav>
         </header>
+        {user && !user.confirmed && mailOn() && (
+          <p className="notice">Confirm your email to make or accept requests. <Link href="/profile">Send the link again</Link></p>
+        )}
         <main id="main">{children}</main>
         <footer>
           <p>Qatra finds and coordinates donors. The hospital always tests blood, cross-matches it and makes every medical decision. In an emergency, go to the nearest hospital.</p>
+          <p><Link href="/privacy">Privacy notice</Link></p>
         </footer>
       </body>
     </html>

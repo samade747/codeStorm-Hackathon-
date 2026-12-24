@@ -8,6 +8,9 @@ create table if not exists users (
   country text not null, -- ISO 3166 code
   city text not null,
   password_hash text not null,
+  email_confirmed_at timestamptz,
+  email_alerts boolean not null default true,
+  consented_at timestamptz,
   created_at timestamptz not null default now()
 );
 
@@ -98,6 +101,8 @@ create table if not exists notifications (
   kind text not null,
   body text not null,
   read boolean not null default false,
+  mailed_at timestamptz,
+  mail_tries int not null default 0,
   created_at timestamptz not null default now()
 );
 create index if not exists notifications_user on notifications (user_id, read);
@@ -108,9 +113,27 @@ create table if not exists sessions (
   expires_at timestamptz not null
 );
 
-create table if not exists login_failures (
+-- Links sent by email. Only a hash is stored, so a database leak cannot be used to log in.
+create table if not exists email_tokens (
+  token_hash text primary key,
+  user_id int not null references users(id) on delete cascade,
+  purpose text not null check (purpose in ('confirm','reset')),
   email text not null,
+  expires_at timestamptz not null
+);
+
+-- Recent attempts at anything that is rate limited.
+create table if not exists attempts (
+  key text not null,
   at timestamptz not null default now()
 );
-create index if not exists login_failures_email on login_failures (email, at);
+create index if not exists attempts_key on attempts (key, at);
+
+-- Who did what. It holds request numbers, never patient names.
+create table if not exists activity (
+  id serial primary key,
+  at timestamptz not null default now(),
+  actor_id int not null references users(id),
+  action text not null
+);
 `;

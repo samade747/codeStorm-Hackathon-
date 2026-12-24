@@ -41,6 +41,7 @@ small { font-size: .85rem; color: var(--soft); }
 main { display: grid; gap: 3.5rem; padding-block: 1.5rem 4rem; min-height: 72vh; align-content: start; }
 main > *, section { min-width: 0; }
 section { display: grid; gap: 1rem; align-content: start; }
+footer p + p { margin-top: .6rem; }
 footer { border-top: 1px solid var(--rule); padding-block: 1.5rem 2.5rem; color: var(--soft); font-size: .9rem; }
 
 .narrow, .medium { display: grid; gap: 1.5rem; width: 100%; margin-inline: auto; }
@@ -65,7 +66,7 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 fieldset:disabled { opacity: .55; }
 form > fieldset { display: grid; gap: 1rem; justify-items: start; }
 .stack > fieldset > :not(.btn) { width: 100%; }
-.row > fieldset { display: flex; gap: .5rem; }
+.row > fieldset { display: flex; align-items: center; gap: .5rem; }
 .inline > fieldset { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
 .grid2 { display: grid; gap: 1rem 1.25rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); align-items: start; }
 .field { display: grid; gap: .3rem; }
@@ -158,10 +159,11 @@ a.label:hover { box-shadow: 0 0 0 3px var(--ink); }
 .steps ::marker { font-weight: 750; }
 
 /* Working screens */
+.notice { max-width: none; padding: .7rem 1rem; background: var(--abo-A); text-align: center; font-weight: 600; }
 .empty { padding: 1.2rem; border: 1px dashed #97a2af; border-radius: 4px; max-width: none; }
 .panel, .ticket { display: grid; gap: 1rem; background: var(--card); border: 1px solid var(--rule); border-radius: 6px; padding: 1.3rem; }
-.panel summary { cursor: pointer; font-weight: 600; padding-block: .4rem; }
-.panel details[open] summary { margin-bottom: .6rem; }
+summary { cursor: pointer; font-weight: 600; padding-block: .4rem; }
+details[open] summary { margin-bottom: .6rem; }
 .ticket { border: 2px solid var(--ink); justify-items: center; text-align: center; gap: .5rem; }
 .ticket fieldset { justify-items: center; }
 .code { font-size: clamp(2.4rem, 11vw, 4rem); font-weight: 800; font-stretch: 112%; letter-spacing: .12em; margin-right: -.12em; line-height: 1.2; }
@@ -205,3 +207,4 @@ a.grow strong { text-decoration: underline; }
   .tag { text-align: left; min-width: 0; }
   .mark-abo { font-size: 4.4rem; }
 }
+.prose ul { margin: 0; padding-left: 1.3rem; display: grid; gap: .6rem; max-width: 62ch; }

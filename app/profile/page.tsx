@@ -6,9 +6,10 @@ import { requireUser } from "@/lib/auth";
 import { today } from "@/lib/blood";
 import { getDb } from "@/lib/db";
 import { plural, showDate } from "@/lib/format";
+import { mailOn } from "@/lib/mail";
 import { countryName, countryOptions, currencyOptions } from "@/lib/places";
 import type { Donor, Role } from "@/lib/service";
-import { changeLoginAction, logoutAction, profileAction } from "../actions";
+import { changeLoginAction, deleteAccountAction, emailAlertsAction, logoutAction, profileAction, resendConfirmationAction } from "../actions";
 
 export const metadata = { title: "Your profile" };
 
@@ -78,6 +79,17 @@ export default async function Profile() {
 
       <section className="panel">
         <h2>Email and password</h2>
+        {mailOn() && (user.confirmed ? (
+          <ActionForm action={emailAlertsAction}>
+            <p>{user.email_alerts ? "We email your alerts to this address." : "Email alerts are off. You still see alerts here."}</p>
+            <button className="btn btn-ghost btn-small" name="on" value={user.email_alerts ? "0" : "1"}>{user.email_alerts ? "Turn email alerts off" : "Turn email alerts on"}</button>
+          </ActionForm>
+        ) : (
+          <ActionForm action={resendConfirmationAction}>
+            <p><strong>Confirm your email.</strong> Open the link we sent to {user.email}. Until then you cannot make or accept requests.</p>
+            <button className="btn btn-ghost btn-small">Send the link again</button>
+          </ActionForm>
+        ))}
         <ActionForm action={changeLoginAction} className="stack">
           <div className="grid2">
             <Field label="Email" name="email" type="email" autoComplete="email" defaultValue={user.email} />
@@ -87,6 +99,17 @@ export default async function Profile() {
           <button className="btn btn-ghost">Save login details</button>
         </ActionForm>
       </section>
+
+      {(donor || user.role === "requester") && (
+        <details>
+          <summary>Delete my account</summary>
+          <ActionForm action={deleteAccountAction} className="stack" confirm="Delete your account for good?">
+            <p>This removes your name, contact and health details, closes your open requests and withdraws your offers. It cannot be undone.</p>
+            <Field label="Current password" name="current_password" type="password" autoComplete="current-password" />
+            <button className="btn btn-ghost danger">Delete my account</button>
+          </ActionForm>
+        </details>
+      )}
 
       <form action={logoutAction}><button className="btn btn-ghost">Log out</button></form>
     </div>

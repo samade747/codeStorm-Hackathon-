@@ -2,15 +2,17 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { addDays, today } from "../lib/blood";
 import { openLocal, type DB } from "../lib/db";
+import * as account from "../lib/account";
 import { prepareDemo } from "../lib/seed";
 import * as s from "../lib/service";
 
 const OK = { agree: "on" };
 let db: DB;
 let hospital: s.User, other: s.User, family: s.User;
+let admin = 0;
 let n = 0;
 
-const base = () => ({ email: `u${++n}@x.pk`, password: "password1", phone: "+92 300 1234567", country: "PK", city: "Karachi" });
+const base = () => ({ email: `u${++n}@x.pk`, password: "password1", consent: "on", phone: "+92 300 1234567", country: "PK", city: "Karachi" });
 const load = async (id: number) => (await db.query<s.User>(`select * from users where id = $1`, [id]))[0];
 const donor = async (blood_group: string, extra = {}) =>
   s.register(db, { ...base(), role: "donor", gives: ["blood"], name: `Donor ${n}`, blood_group, gender: "male", dob: "1995-01-01", weight_kg: 70, ...extra });
@@ -26,12 +28,14 @@ const fails = (p: Promise<unknown>, message: RegExp) => assert.rejects(p, (e) =>
 before(async () => { db = await openLocal(); });
 after(() => db.close());
 beforeEach(async () => {
-  await db.query(`truncate users, login_failures restart identity cascade`);
+  await db.query(`truncate users, attempts restart identity cascade`);
   const h = { role: "hospital", address: "Road 1", license_no: "L1", currency: "PKR" };
   hospital = await load(await s.register(db, { ...base(), ...h, name: "H1" }));
   other = await load(await s.register(db, { ...base(), ...h, name: "H2" }));
-  await s.reviewHospital(db, hospital.id, true);
-  await s.reviewHospital(db, other.id, true);
+  admin = (await db.query<{ id: number }>(
+    `insert into users (role, name, email, phone, country, city, password_hash) values ('admin','A','a@x.pk','-','-','-','') returning id`))[0].id;
+  await s.reviewHospital(db, admin, hospital.id, true);
+  await s.reviewHospital(db, admin, other.id, true);
   family = await load(await s.register(db, { ...base(), role: "requester", name: "Family" }));
 });
 
@@ -253,4 +257,56 @@ test("the demo fills an empty database once and keeps its dates current", async 
   assert.equal(await total(), before);
   const late = await db.query(`select 1 from requests where status in ('open','pending') and needed_by < $1`, [today()]);
   assert.equal(late.length, 0);
+});
+
+test("a suspended hospital takes no donors until it is restored", async () => {
+  const d = await donor("B+");
+  const id = await ask({}, hospital);
+  await s.reviewHospital(db, admin, hospital.id, false);
+  await fails(s.acceptRequest(db, d, id, OK), /no longer open/);
+  await fails(s.setStock(db, hospital.id, "O+", 1), /not been verified/);
+  await s.reviewHospital(db, admin, hospital.id, true);
+  await s.acceptRequest(db, d, id, OK);
+});
+
+test("deleting an account removes personal details and frees the places it held", async () => {
+  const d = await donor("B+");
+  const offered = await ask({}, hospital);
+  await s.acceptRequest(db, d, offered, OK);
+  const user = await load(d);
+  await fails(account.deleteAccount(db, user, { current_password: "wrong" }), /not correct/);
+  await account.deleteAccount(db, user, { current_password: "password1" });
+  assert.equal((await pledge(d)).status, "withdrawn");
+  const [gone] = await db.query<Record<string, unknown>>(`select u.name, u.phone, d.blood_group, d.dob from users u join donors d on d.user_id = u.id where u.id = $1`, [d]);
+  assert.deepEqual(gone, { name: "Deleted account", phone: "-", blood_group: null, dob: null });
+  await fails(s.login(db, user.email, "password1"), /do not match/);
+  await fails(s.login(db, `deleted-${d}`, ""), /do not match/);
+
+  const mine = await ask();
+  await account.deleteAccount(db, family, { current_password: "password1" });
+  const r = await request(mine);
+  assert.deepEqual([r.status, r.patient_name], ["cancelled", "Removed"]);
+  assert.equal((await db.query(`select 1 from notifications where body like '%Test Patient%' and request_id = $1`, [mine])).length, 0);
+  await fails(account.deleteAccount(db, hospital, { current_password: "password1" }), /Contact/);
+});
+
+test("the first admin comes from settings, and only the first", async () => {
+  await db.query(`delete from users where role = 'admin'`).catch(() => db.query(`truncate users restart identity cascade`));
+  process.env.ADMIN_EMAIL = "Boss@x.pk";
+  process.env.ADMIN_PASSWORD = "a long password";
+  await account.ensureAdmin(db);
+  process.env.ADMIN_EMAIL = "second@x.pk";
+  await account.ensureAdmin(db);
+  delete process.env.ADMIN_EMAIL;
+  delete process.env.ADMIN_PASSWORD;
+  assert.deepEqual(await db.query(`select email from users where role = 'admin'`), [{ email: "boss@x.pk" }]);
+  await s.login(db, "boss@x.pk", "a long password");
+});
+
+test("signing up needs consent, and repeated attempts are limited", async () => {
+  await fails(s.register(db, { ...base(), consent: undefined, role: "requester", name: "X" }), /privacy/);
+  await s.limit(db, "k", 1, 60);
+  await fails(s.limit(db, "k", 1, 60), /Too many/);
+  for (let i = 0; i < 10; i++) await ask();
+  await fails(ask(), /10 requests today/);
 });

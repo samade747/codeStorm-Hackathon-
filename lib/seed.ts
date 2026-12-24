@@ -71,7 +71,7 @@ async function seed(db: DB) {
   const user = async (role: string, name: string, city: keyof typeof PLACES, email = ""): Promise<User> => {
     n += 1;
     const [u] = await db.query<User>(
-      `insert into users (role, name, email, phone, country, city, password_hash) values ($1,$2,$3,$4,$5,$6,$7) returning *`,
+      `insert into users (role, name, email, phone, country, city, password_hash, email_confirmed_at) values ($1,$2,$3,$4,$5,$6,$7,now()) returning *`,
       [role, name, email || `person${n}@qatra.example`, `+${PLACES[city].dial} 555 01${String(n).padStart(2, "0")}`, PLACES[city].country, city, hash],
     );
     return u;

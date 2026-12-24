@@ -2,36 +2,22 @@
 
 Qatra connects donors with hospital patients. Families ask for help, the hospital confirms the case, and suitable donors nearby are alerted. It covers blood, platelets, plasma, money, medicine, equipment, breast milk and volunteer time, in any country. Organ cases are kept private between the family and the hospital.
 
-## Run it
+## Run it on your computer
 
-You need Node.js 20.9 or newer.
+You need Node.js 20.9 or newer. Copy `.env.example` to `.env.local` and set `ADMIN_EMAIL` and `ADMIN_PASSWORD`, then:
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open http://localhost:3000. With no settings, the app uses a Postgres database that runs inside it, stored in `.data/`, and fills it with invented demo people. Delete `.data/` to start again.
+Open http://localhost:3000. The site starts empty and keeps its data in `.data/local`.
 
-The login page has one-click demo accounts. To log in by hand, use the password `demo1234`.
+1. Sign up as a hospital, then log in as the admin and approve it.
+2. Sign up as a donor and as a patient's family, in the same city.
+3. As the family, ask for help. As the hospital, confirm it. As the donor, accept it.
 
-| Account | Role |
-| --- | --- |
-| `donor@qatra.example` | Donor, O+ |
-| `giver@qatra.example` | Gives money, medicine, equipment and time |
-| `patient@qatra.example` | Patient's family |
-| `hospital@qatra.example` | Hospital desk |
-| `admin@qatra.example` | Approves hospitals |
-
-## Three-minute demo
-
-Use two browser profiles, so that you can stay logged in as two people.
-
-1. On the home page, pick a blood group. The list changes to the patients that donor can help.
-2. As the **patient's family**, ask for one unit of O+ blood at Seaview Teaching Hospital.
-3. As the **hospital**, open the request and confirm it. Donors are alerted.
-4. As the **donor**, open the alert, accept it and show the code.
-5. As the **hospital**, enter the code and record the donation. The family sees it, and the donor's rest period starts.
+To see the site full of invented people instead, run `npm run demo`. It uses its own database and never touches real data.
 
 ## How it is built
 
@@ -42,6 +28,8 @@ One Next.js app with a Postgres database.
 | `lib/blood.ts` | Every medical rule: compatibility, age, weight, rest periods, ranking |
 | `lib/kinds.ts` | The things people can give |
 | `lib/service.ts` | Every action that changes data, with its permission checks |
+| `lib/account.ts` | Email links, password reset, the first admin, account deletion |
+| `lib/mail.ts` | Sending email, including alerts |
 | `lib/queries.ts` | What each page reads, including which fields are public |
 | `lib/schema.ts` | Database tables, created on first start |
 | `app/` | Pages, and `actions.ts`, which connects forms to the service |
@@ -54,13 +42,16 @@ npm run build
 
 ## Put it online
 
-1. Create a Postgres database, for example on Neon, and copy its connection string.
-2. Import the repository into Vercel and set `DATABASE_URL`. Tables are created on the first visit.
-3. For a demo site, also set `DEMO_MODE=1`. An empty database fills itself with invented people, demo requests never go out of date, and the shared demo accounts cannot have their login changed.
-4. For a real site, leave `DEMO_MODE` unset and create an admin:
-   `DATABASE_URL=... ADMIN_EMAIL=... ADMIN_PASSWORD=... npm run create-admin`
+Import the repository into Vercel, or run `npm run build` and `npm start` on any Node.js server, with these settings:
 
-On a host other than Vercel, set `APP_URL` to the public address, so that shared links work.
+| Setting | Value |
+| --- | --- |
+| `DATABASE_URL` | Postgres connection string, for example from Neon. Required on Vercel. |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first admin, 12 characters or more. Ignored once an admin exists. |
+| `SMTP_URL`, `MAIL_FROM` | Your mail provider. Turns on email confirmation, password reset and email alerts. |
+| `APP_URL` | The public address. Not needed on Vercel. |
+
+Tables are created on the first visit. Never set `DEMO_MODE` on a site for real people.
 
 ## Rules it follows
 
@@ -72,7 +63,8 @@ National rules differ. The hospital always makes the final medical decision.
 
 ## Before real patients use it
 
-- Alerts only appear inside the app. Text message or email alerts need a sending service.
-- There is no email verification, password reset or audit log yet.
-- Each hospital has one shared account.
-- Health data needs a legal and security review in each country.
+- Have a lawyer check the privacy notice and how health data is stored in each country you open in.
+- Agree the matching rules in `lib/blood.ts` with the first hospital's blood bank.
+- Turn on database backups with your provider, and test restoring one.
+- Each hospital has one shared account for now, so the activity list shows the hospital, not the staff member.
+- Alerts go by email and on screen. Text messages need a paid sending service.

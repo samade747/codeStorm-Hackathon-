@@ -14,6 +14,7 @@ const URGENT_FIRST = `case r.urgency when 'critical' then 0 when 'urgent' then 1
 export async function openRequests(country?: string): Promise<PublicRequest[]> {
   return (await getDb()).query(
     `select ${PUBLIC} from requests r join users h on h.id = r.hospital_id
+     join hospitals hp on hp.user_id = h.id and hp.status = 'verified'
      where r.status = 'open' and r.kind <> 'organ' and r.needed_by >= $1
        and ($2::text is null or h.country = $2)
      order by ${URGENT_FIRST} limit 100`,
@@ -25,6 +26,7 @@ export async function openRequests(country?: string): Promise<PublicRequest[]> {
 export async function openCountries(): Promise<string[]> {
   const rows = await (await getDb()).query<{ country: string }>(
     `select distinct h.country from requests r join users h on h.id = r.hospital_id
+     join hospitals hp on hp.user_id = h.id and hp.status = 'verified'
      where r.status = 'open' and r.kind <> 'organ' and r.needed_by >= $1`, [todayAtLatest()]);
   return rows.map((r) => r.country);
 }
@@ -45,12 +47,12 @@ export async function requestsBy(column: "requester_id" | "hospital_id", userId:
 }
 
 export type FullRequest = BloodRequest & PublicRequest & {
-  address: string; hospital_phone: string; requester: string; requester_phone: string;
+  address: string; hospital_status: string; hospital_phone: string; requester: string; requester_phone: string;
 };
 
 export async function fullRequest(id: number): Promise<FullRequest | undefined> {
   const rows = await (await getDb()).query<FullRequest>(
-    `select r.*, ${PUBLIC}, hp.address, h.phone hospital_phone, u.name requester, u.phone requester_phone
+    `select r.*, ${PUBLIC}, hp.address, hp.status hospital_status, h.phone hospital_phone, u.name requester, u.phone requester_phone
      from requests r join users h on h.id = r.hospital_id
      join hospitals hp on hp.user_id = r.hospital_id
      join users u on u.id = r.requester_id where r.id = $1`,

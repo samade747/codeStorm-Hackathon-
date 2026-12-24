@@ -11,6 +11,7 @@ import { dueText, plural, showDate } from "@/lib/format";
 import { amount, isBloodKind, KIND, summary, type Kind } from "@/lib/kinds";
 import { countryName } from "@/lib/places";
 import { fullRequest, pledgesFor, stockOf, type FullRequest, type PledgeRow } from "@/lib/queries";
+import { siteUrl } from "@/lib/site";
 import { asBloodDonor, isLive, waitingDonors, type Donor, type PledgeStatus, type User } from "@/lib/service";
 
 export const metadata = { title: "Request" };
@@ -34,7 +35,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
   const isOwner = !!r && user?.id === r.requester_id;
   const insider = isHospital || isOwner;
   // Organ cases, and requests the hospital has not confirmed, look the same as a page that does not exist.
-  if (!r || (!insider && (r.kind === "organ" || r.status === "pending" || r.status === "rejected"))) notFound();
+  if (!r || (!insider && (r.kind === "organ" || r.hospital_status !== "verified" || r.status === "pending" || r.status === "rejected"))) notFound();
 
   const live = isLive(r);
   const organ = r.kind === "organ";
@@ -237,9 +238,7 @@ async function Supply({ r, live }: { r: FullRequest; live: boolean }) {
 }
 
 function Share({ r }: { r: FullRequest }) {
-  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-  const base = process.env.APP_URL ?? (vercel ? `https://${vercel}` : "http://localhost:3000");
-  const text = `${summary(r)} needed at ${r.hospital}, ${r.city}. ${dueText(r.needed_by)}. The hospital has confirmed this request: ${base}/requests/${r.id}`;
+  const text = `${summary(r)} needed at ${r.hospital}, ${r.city}. ${dueText(r.needed_by)}. The hospital has confirmed this request: ${siteUrl()}/requests/${r.id}`;
   return (
     <p><a className="btn btn-ghost" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">Share on WhatsApp</a></p>
   );

@@ -69,7 +69,8 @@ export async function openPostgres(url: string): Promise<DB> {
   return db;
 }
 
-export const isDemo = () => !process.env.DATABASE_URL || process.env.DEMO_MODE === "1";
+/** Demo data and shared demo logins exist only when someone asks for them. */
+export const isDemo = () => process.env.DEMO_MODE === "1";
 
 async function open(): Promise<DB> {
   const db = await connect();
@@ -77,14 +78,16 @@ async function open(): Promise<DB> {
     const { prepareDemo } = await import("./seed");
     await prepareDemo(db);
   }
+  const { ensureAdmin } = await import("./account");
+  await ensureAdmin(db);
   return db;
 }
 
 function connect(): Promise<DB> {
   if (process.env.DATABASE_URL) return openPostgres(process.env.DATABASE_URL);
   if (process.env.VERCEL)
-    throw new Error("Set DATABASE_URL: the local demo database cannot run on Vercel.");
-  return openLocal("./.data/qatra");
+    throw new Error("Set DATABASE_URL: the built-in database cannot run on Vercel.");
+  return openLocal(isDemo() ? "./.data/demo" : "./.data/local");
 }
 
 // Kept on globalThis so that hot reloads in development share one connection.

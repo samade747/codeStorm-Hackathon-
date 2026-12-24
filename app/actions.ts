@@ -1,10 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
+import * as account from "@/lib/account";
 import { endSession, requireUser, startSession } from "@/lib/auth";
 import { getDb, isDemo, type DB } from "@/lib/db";
 import { plural } from "@/lib/format";
+import { deliverAlerts, mailOn } from "@/lib/mail";
 import { DEMO_ACCOUNTS, DEMO_PASSWORD, isDemoAccount } from "@/lib/seed";
 import * as service from "@/lib/service";
 
@@ -15,6 +19,7 @@ async function attempt(work: () => Promise<string | void>): Promise<FormState> {
   try {
     const ok = (await work()) ?? undefined;
     revalidatePath("/", "layout");
+    if (mailOn()) after(async () => deliverAlerts(await getDb()));
     return { ok };
   } catch (e) {
     if (e instanceof service.UserError) return { error: e.message };
@@ -45,7 +50,13 @@ const idOf = (form: FormData) => {
 
 export async function registerAction(_: FormState, form: FormData): Promise<FormState> {
   const state = await attempt(async () => {
-    await startSession(await service.register(await getDb(), fieldsOf(form)));
+    const db = await getDb();
+    const ip = (await headers()).get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
+    // Generous, because a donation drive can sign up many people from one network.
+    await service.limit(db, `signup:${ip}`, 60, 60);
+    const id = await service.register(db, fieldsOf(form));
+    await startSession(id);
+    if (mailOn()) after(() => confirmLater(db, { id, email: String(form.get("email")).trim().toLowerCase() }));
   });
   if (state.error) return state;
   redirect("/dashboard");
@@ -74,6 +85,40 @@ export async function logoutAction() {
   redirect("/");
 }
 
+async function confirmLater(db: DB, user: { id: number; email: string }) {
+  await account.sendConfirmation(db, user).catch((e: Error) => console.error("Confirmation email failed:", e.message));
+}
+
+export async function resendConfirmationAction(_: FormState, _form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  return attempt(async () => {
+    if (!mailOn()) throw new service.UserError("Email is not set up on this site yet.");
+    if (user.confirmed) return "Your email is already confirmed.";
+    await account.sendConfirmation(await getDb(), user);
+    return `We sent a link to ${user.email}.`;
+  });
+}
+export async function confirmEmailAction(_: FormState, form: FormData): Promise<FormState> {
+  return attempt(async () => {
+    await account.confirmEmail(await getDb(), form.get("token"));
+    return "Your email is confirmed. Thank you.";
+  });
+}
+export async function forgotAction(_: FormState, form: FormData): Promise<FormState> {
+  return attempt(async () => {
+    if (!mailOn()) throw new service.UserError("Email is not set up on this site yet.");
+    const db = await getDb();
+    // Sent after the reply, so that the timing does not reveal which emails have accounts.
+    after(() => account.sendReset(db, form.get("email")).catch((e: Error) => console.error("Reset email not sent:", e.message)));
+    return "If that email has an account, a link is on its way.";
+  });
+}
+export async function resetAction(_: FormState, form: FormData): Promise<FormState> {
+  const state = await attempt(async () => account.resetPassword(await getDb(), form.get("token"), form.get("password")));
+  if (state.error) return state;
+  redirect("/login?reset=1");
+}
+
 // ---------- Profile ----------
 
 export async function profileAction(_: FormState, form: FormData): Promise<FormState> {
@@ -88,10 +133,30 @@ export async function changeLoginAction(_: FormState, form: FormData): Promise<F
   return attempt(async () => {
     if (isDemo() && isDemoAccount(user.email))
       throw new service.UserError("Demo accounts are shared, so their login cannot be changed. Sign up to try this.");
-    await service.changeLogin(await getDb(), user, fieldsOf(form));
+    const db = await getDb();
+    await service.changeLogin(db, user, fieldsOf(form));
     await startSession(user.id);
+    const email = String(form.get("email")).trim().toLowerCase();
+    if (mailOn() && email !== user.email) after(() => confirmLater(db, { id: user.id, email }));
     return "Login details saved. Your other devices were logged out.";
   });
+}
+
+export async function emailAlertsAction(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  return attempt(async () => {
+    await service.setEmailAlerts(await getDb(), user.id, form.get("on") === "1");
+  });
+}
+export async function deleteAccountAction(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const state = await attempt(async () => {
+    if (isDemo() && isDemoAccount(user.email)) throw new service.UserError("Demo accounts are shared, so they cannot be deleted.");
+    await account.deleteAccount(await getDb(), user, fieldsOf(form));
+  });
+  if (state.error) return state;
+  await endSession();
+  redirect("/");
 }
 
 // ---------- Donors ----------
@@ -179,7 +244,7 @@ export async function issueStockAction(_: FormState, form: FormData) {
 // ---------- Admin and notifications ----------
 
 export async function reviewHospitalAction(_: FormState, form: FormData) {
-  return as("admin", (db) => service.reviewHospital(db, idOf(form), form.get("decision") === "approve"));
+  return as("admin", (db, user) => service.reviewHospital(db, user.id, idOf(form), form.get("decision") === "approve"));
 }
 export async function markReadAction(_: FormState, _form: FormData): Promise<FormState> {
   const user = await requireUser();

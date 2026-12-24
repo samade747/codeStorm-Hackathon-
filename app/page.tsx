@@ -19,7 +19,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ g
   };
 
   const [all, countries, user] = await Promise.all([openRequests(country), openCountries(), currentUser()]);
-  const options = [...new Set([...countries, ...(country ? [country] : [])])].map((c) => [c, countryName(c)]).sort((a, b) => a[1].localeCompare(b[1], "en"));
+  const options = [...new Set([...countries, ...(country ? [country] : [])])].map((c): [string, string] => [c, countryName(c)]).sort((a, b) => a[1].localeCompare(b[1], "en"));
   const shown = all.filter((r) => (!kind || r.kind === kind) && (!group || (isBloodKind(r.kind) && suits(r, group))));
   const top = all[0];
 
@@ -43,7 +43,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ g
 
       <section id="needs">
         <h2>Who can you help today?</h2>
-        <form method="get" action="/#needs" className="country">
+        {options.length > 0 && <form method="get" action="/#needs" className="country">
           {kind && <input type="hidden" name="kind" value={kind} />}
           {group && <input type="hidden" name="group" value={group} />}
           <label className="field">
@@ -54,7 +54,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ g
             </select>
           </label>
           <button className="btn btn-ghost">Show</button>
-        </form>
+        </form>}
         <nav className="tabs" aria-label="Kind of help">
           <Link href={link({ group })} scroll={false} aria-current={kind ? undefined : "true"}>All</Link>
           {PUBLIC_KINDS.map((k) => (

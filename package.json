@@ -12,19 +12,20 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "seed": "tsx scripts/seed.ts",
-    "create-admin": "tsx scripts/create-admin.ts"
+    "demo": "tsx scripts/demo.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",
     "@fontsource-variable/archivo": "^5.3.1",
     "next": "^16.5.3",
+    "nodemailer": "^11.1.0",
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

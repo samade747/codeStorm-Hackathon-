@@ -33,11 +33,13 @@ export async function endSession() {
   jar.delete(COOKIE);
 }
 
-export const currentUser = cache(async (): Promise<User | null> => {
+export type SessionUser = User & { confirmed: boolean; email_alerts: boolean };
+
+export const currentUser = cache(async (): Promise<SessionUser | null> => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
-  const rows = await (await getDb()).query<User>(
-    `select u.id, u.role, u.name, u.email, u.phone, u.country, u.city
+  const rows = await (await getDb()).query<SessionUser>(
+    `select u.id, u.role, u.name, u.email, u.phone, u.email_alerts, u.email_confirmed_at is not null confirmed, u.country, u.city
      from sessions s join users u on u.id = s.user_id
      where s.token_hash = $1 and s.expires_at > now()`,
     [digest(token)],
@@ -45,6 +47,6 @@ export const currentUser = cache(async (): Promise<User | null> => {
   return rows[0] ?? null;
 });
 
-export async function requireUser(): Promise<User> {
+export async function requireUser(): Promise<SessionUser> {
   return (await currentUser()) ?? redirect("/login");
 }

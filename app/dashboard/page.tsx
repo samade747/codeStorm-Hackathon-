@@ -9,6 +9,7 @@ import { eligibility, GROUPS, today, todayAtLatest, type Group } from "@/lib/blo
 import { getDb } from "@/lib/db";
 import { dueText, plural, showDate, URGENCY } from "@/lib/format";
 import { amount, count, isBloodKind, KIND, ORGANS, summary, type Kind } from "@/lib/kinds";
+import { mailOn } from "@/lib/mail";
 import { countryName } from "@/lib/places";
 import { openRequests, requestsBy, stockOf, suits, type OwnRequest } from "@/lib/queries";
 import { asBloodDonor, findVisit, type DeskVisit, type Donor, type OrganCard, type User } from "@/lib/service";
@@ -266,31 +267,51 @@ function Desk({ code, visit }: { code: string; visit?: DeskVisit }) {
 
 async function AdminHome() {
   const db = await getDb();
-  const hospitals = await db.query<{ id: number; name: string; country: string; city: string; phone: string; address: string; license_no: string; status: string }>(
-    `select u.id, u.name, u.country, u.city, u.phone, h.address, h.license_no, h.status from hospitals h join users u on u.id = h.user_id
+  const hospitals = await db.query<{ id: number; name: string; country: string; city: string; phone: string; address: string; license_no: string; status: string; email: string; confirmed: boolean }>(
+    `select u.id, u.name, u.country, u.city, u.phone, h.address, h.license_no, h.status, u.email, u.email_confirmed_at is not null confirmed from hospitals h join users u on u.id = h.user_id
      order by (h.status = 'pending') desc, u.name`);
   const [n] = await db.query<{ donors: number; donated: number; open: number }>(
     `select (select count(*) from donors)::int donors,
             (select count(*) from pledges where status = 'donated')::int donated,
             (select count(*) from requests where status = 'open' and kind <> 'organ' and needed_by >= $1)::int open`, [todayAtLatest()]);
+  const activity = await db.query<{ id: number; at: Date; name: string; actor_id: number; action: string }>(
+    `select a.id, a.at, a.actor_id, a.action, u.name from activity a join users u on u.id = a.actor_id order by a.id desc limit 50`);
   return (
+    <>
     <section>
       <h1>Hospitals</h1>
       <p className="lead">{plural(n.donors, "donor")}, {plural(n.open, "open request")}, {plural(n.donated, "recorded donation")}.</p>
       <ul className="rows">
         {hospitals.map((h) => (
           <li key={h.id}>
-            <span className="grow"><strong>{h.name}</strong><small>{h.address}, {h.city}, {countryName(h.country)}. Licence {h.license_no}. {h.phone}</small></span>
+            <span className="grow"><strong>{h.name}</strong><small>{h.address}, {h.city}, {countryName(h.country)}. Licence {h.license_no}. {h.phone}, {h.email}{mailOn() && !h.confirmed && " (email not confirmed)"}</small></span>
             {h.status === "pending" ? (
               <ActionForm action={reviewHospitalAction} className="row">
                 <input type="hidden" name="id" value={h.id} />
                 <button className="btn btn-small" name="decision" value="approve">Approve</button>
                 <button className="btn btn-ghost btn-small" name="decision" value="reject">Reject</button>
               </ActionForm>
-            ) : <span className="tag">{h.status === "verified" ? "Verified" : "Rejected"}</span>}
+            ) : (
+              <ActionForm action={reviewHospitalAction} className="row" confirm={h.status === "verified" ? `Suspend ${h.name}? Its requests will be hidden.` : undefined}>
+                <input type="hidden" name="id" value={h.id} />
+                <span className="tag">{h.status === "verified" ? "Verified" : "Not verified"}</span>
+                <button className="btn btn-ghost btn-small" name="decision" value={h.status === "verified" ? "reject" : "approve"}>{h.status === "verified" ? "Suspend" : "Approve"}</button>
+              </ActionForm>
+            )}
           </li>
         ))}
       </ul>
+      {hospitals.length === 0 && <p className="empty">No hospital has signed up yet. New ones wait here for your approval.</p>}
     </section>
+    <section>
+      <h2>Recent activity</h2>
+      {activity.length === 0 && <p className="empty">Confirmations, donations and stock changes appear here.</p>}
+      <ul className="rows">
+        {activity.map((a) => (
+          <li key={a.id}><span className="grow"><strong>{a.name}</strong><small>Account {a.actor_id} {a.action}</small></span><LocalTime at={new Date(a.at).toISOString()} /></li>
+        ))}
+      </ul>
+    </section>
+    </>
   );
 }
