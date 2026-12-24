@@ -1,32 +1,76 @@
 # Qatra
 
-Qatra connects hospitals, clinics, donors and patients in one web app, in any country.
+Qatra connects hospitals, clinics, donors and patients in one web app, in any country. Families find donors through a hospital that vouches for the case, and patients book doctors and get queue tokens.
 
-- **Donations:** a family asks for help, the hospital confirms the case, and suitable donors nearby are alerted. It covers blood, platelets, plasma, money, medicine, equipment, breast milk and volunteer time.
-- **Visits:** patients book a time with a doctor, or get a token for a hospital's outpatient department (OPD).
+**Contents:** [The problem](#the-problem) · [Pictures](#pictures) · [Features](#features) · [How it works](#how-it-works) · [Run it](#run-it-on-your-computer) · [Built with](#built-with) · [Put it online](#put-it-online) · [Security and privacy](#security-and-privacy) · [Status and limits](#status-and-limits)
 
-Organ cases stay private between the family and the hospital.
+## The problem
+
+Urgent appeals for blood, medicine or money spread through chat groups. Nobody can tell which are real, already met or safe to answer, so donors travel for nothing and patients wait. Meanwhile, outpatients queue for hours without knowing when they will be seen.
+
+Qatra answers this with three ideas:
+
+- **The hospital is the referee.** No request is public until hospital staff confirm it, and only they can record a donation.
+- **Matching follows medical rules.** Qatra checks blood group, component, city, age, weight and rest period before it alerts anyone.
+- **One code closes the loop.** The donor shows a six-character code at the desk, and the family sees the result at once.
+
+## Pictures
 
 | | |
 | --- | --- |
 | ![Home page with what patients need now](docs/screens/home.png) | ![A donor's dashboard](docs/screens/donor.png) |
 | ![Choosing a day and time with a doctor](docs/screens/book-a-doctor.png) | ![The hospital desk](docs/screens/hospital-desk.png) |
-| ![The queue that staff run](docs/screens/queue.png) | ![The waiting-room screen, with token numbers only](docs/screens/waiting-room.png) |
+| ![Where a hospital sets up its doctors and OPD](docs/screens/doctors-and-opd.png) | ![The queue that staff run](docs/screens/queue.png) |
 
 The people and hospitals in these pictures are invented.
 
-## What each person can do
-
-| Who | What they can do |
-| --- | --- |
-| **Donor** | See only the patients they can safely help, say when they will come, show a code at the desk, get a certificate, see when they can give again, and carry an organ donor card |
-| **Patient or family** | Ask for help and follow it to the last donation. Find a doctor, book a time, move or cancel it, and add it to a calendar. Get an OPD token and watch the queue |
-| **Hospital, clinic or blood bank** | Confirm requests, receive donors by code, track blood stock and see stock at other hospitals. Add doctors and OPDs, run the queue, add walk-ins, book for callers, book follow-ups, and cancel a day. Give staff their own logins and download records |
-| **Admin** | Check each hospital's licence before it can act, suspend one, and see accounts and activity |
+## Features
 
 Everyone has a login, a profile and a dashboard. Alerts appear on screen, and by email once mail is set up.
 
-### Two ways to book a visit
+**Donors**
+- Choose what to give: blood, platelets, plasma, money, medicine, equipment, breast milk or time
+- See only the patients they can safely help, and get an alert when one needs them
+- Say when they will come, change it or withdraw, and get a reminder
+- Show a code at the desk and get a certificate afterwards
+- See when they can give blood again, and pause alerts
+- Carry an organ donor card that records their wish to give after death
+
+**Patients and families**
+- Ask for help through the patient's hospital and follow it to the last donation
+- Share an open request on WhatsApp
+- Find a doctor by name, speciality or city, and book a free time
+- Move or cancel an appointment, and add it to a calendar
+- Get an OPD token for a day and watch the queue from a phone
+
+**Hospitals, clinics and blood banks**
+- Confirm or reject requests, and alert more donors when needed
+- Receive donors by code and record what was given
+- Track blood stock, use it for a request, and see stock at other hospitals in the country
+- Add doctors with their hours, visit length, fee and what to bring
+- Run each queue: call the next patient, add walk-ins, book for callers, book follow-ups, cancel a booking or a day
+- Show token numbers, never names, on a waiting-room screen
+- Ask donors for a patient straight from the queue
+- Give each worker their own login, see who did what, and download records
+
+**Admins**
+- Check each hospital's licence before it can act, and suspend one
+- See accounts, activity and what is needed, and download reports
+
+## How it works
+
+### A donation
+
+1. The family asks for what the patient needs and names the hospital.
+2. The hospital confirms the case, or rejects it with a reason.
+3. Suitable donors in the same city are alerted, best matches first and at most 200 at a time.
+4. A donor accepts and gets a code. Their place is held, so that too many people do not travel.
+5. Staff enter the code and record what was received.
+6. The family is told. When the need is met, the remaining donors are told not to come.
+
+Organs are different on purpose. A request for an organ stays private between the family and the hospital, and Qatra never looks for a living donor.
+
+### A visit
 
 | | Doctor | OPD |
 | --- | --- | --- |
@@ -34,6 +78,8 @@ Everyone has a login, a profile and a dashboard. Alerts appear on screen, and by
 | They get | That time, which nobody else can take | The next token |
 | The queue goes | In order of time | In order of token |
 | Best for | Specialists and private clinics | Busy departments |
+
+OPD means outpatient department. If a hospital cancels a day or changes a doctor's hours, the affected patients who have an account are told.
 
 ## Run it on your computer
 
@@ -54,9 +100,17 @@ Open http://localhost:3000. The site starts empty and keeps its data in `.data/l
 
 To see the site full of invented people instead, run `npm run demo`. The login page then has a button for each type of user. The demo uses its own database and never touches real data.
 
-## How it is built
+## Built with
 
-One Next.js app with a Postgres database.
+| Part | Choice |
+| --- | --- |
+| Web app | Next.js 16, React 19 and TypeScript, with plain CSS |
+| Database | Postgres. On your own computer, PGlite runs one inside the app |
+| Email | Any SMTP provider, through Nodemailer |
+| Login | Built in: scrypt password hashes and sessions kept on the server |
+| Tests | The Node.js test runner, against a real in-memory Postgres |
+
+Where things are:
 
 | Path | What it holds |
 | --- | --- |
@@ -104,6 +158,25 @@ Tables are created on the first visit, and a new version updates them by itself.
 - Organs: [WHO guiding principles](https://tts.org/108-tts/about/tts-and-the-who/604-who-guiding-principles-on-human-cell-tissue-and-organ-transplantation).
 
 National rules differ. The hospital always makes the final medical decision.
+
+## Security and privacy
+
+- The public never sees a patient's name, a note or a private phone number. A family sees a donor's first name only.
+- Emails never name a patient, a doctor or a department.
+- Each hospital sees only its own patients and donors, and loses sight of them at once if it is suspended.
+- Guesses at passwords and organ card codes are limited. Sessions and email links are stored only as hashes.
+- Two people can never take the same appointment or the last donor place.
+- Donors and families can delete their account, which removes their personal details.
+
+## Status and limits
+
+The app is built and tested. It is ready for a pilot with one hospital once the list below is done.
+
+- Matching is by city, not by distance.
+- The interface is in English.
+- An admin checks licences by hand, and there is one admin account.
+- Admin and hospital accounts have no second login step yet.
+- Qatra keeps no medical records, prescriptions or bills.
 
 ## Before real patients use it
 
