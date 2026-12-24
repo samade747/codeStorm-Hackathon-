@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { endSession, requireUser, startSession } from "@/lib/auth";
 import { getDb, isDemo, type DB } from "@/lib/db";
 import { plural } from "@/lib/format";
-import { DEMO_ACCOUNTS, DEMO_PASSWORD } from "@/lib/seed";
+import { DEMO_ACCOUNTS, DEMO_PASSWORD, isDemoAccount } from "@/lib/seed";
 import * as service from "@/lib/service";
 
 export type FormState = { error?: string; ok?: string };
@@ -86,6 +86,8 @@ export async function profileAction(_: FormState, form: FormData): Promise<FormS
 export async function changeLoginAction(_: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
   return attempt(async () => {
+    if (isDemo() && isDemoAccount(user.email))
+      throw new service.UserError("Demo accounts are shared, so their login cannot be changed. Sign up to try this.");
     await service.changeLogin(await getDb(), user, fieldsOf(form));
     await startSession(user.id);
     return "Login details saved. Your other devices were logged out.";

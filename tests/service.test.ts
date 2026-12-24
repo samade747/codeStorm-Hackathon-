@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { addDays, today } from "../lib/blood";
 import { openLocal, type DB } from "../lib/db";
+import { prepareDemo } from "../lib/seed";
 import * as s from "../lib/service";
 
 const OK = { agree: "on" };
@@ -240,4 +241,16 @@ test("changing login details needs the current password and ends other sessions"
   assert.equal((await db.query(`select 1 from sessions where user_id = $1`, [family.id])).length, 0);
   assert.equal(await s.login(db, "new@x.pk", "password2"), family.id);
   await fails(s.login(db, "new@x.pk", "password1"), /do not match/);
+});
+
+test("the demo fills an empty database once and keeps its dates current", async () => {
+  await db.query(`truncate users restart identity cascade`);
+  await prepareDemo(db);
+  const total = async () => (await db.query<{ n: number }>(`select count(*)::int n from requests where status in ('open','pending')`))[0].n;
+  const before = await total();
+  await db.query(`update requests set needed_by = '2020-01-01' where needed_by is not null`);
+  await prepareDemo(db);
+  assert.equal(await total(), before);
+  const late = await db.query(`select 1 from requests where status in ('open','pending') and needed_by < $1`, [today()]);
+  assert.equal(late.length, 0);
 });

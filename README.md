@@ -55,8 +55,8 @@ npm run build
 ## Put it online
 
 1. Create a Postgres database, for example on Neon, and copy its connection string.
-2. Import the repository into Vercel and set `DATABASE_URL`. Tables are created on first use.
-3. For a demo site with invented people, also set `DEMO_MODE=1` and run `DATABASE_URL=... npm run seed` once.
+2. Import the repository into Vercel and set `DATABASE_URL`. Tables are created on the first visit.
+3. For a demo site, also set `DEMO_MODE=1`. An empty database fills itself with invented people, demo requests never go out of date, and the shared demo accounts cannot have their login changed.
 4. For a real site, leave `DEMO_MODE` unset and create an admin:
    `DATABASE_URL=... ADMIN_EMAIL=... ADMIN_PASSWORD=... npm run create-admin`
 

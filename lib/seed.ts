@@ -42,8 +42,30 @@ const DONORS: [string, Group, "male" | "female", keyof typeof PLACES, string, nu
   ["Wanjiru Kamau", "A-", "female", "Nairobi", "", 130],
 ];
 
+const DEMO_DOMAIN = "@qatra.example";
+export const isDemoAccount = (email: string) => email.endsWith(DEMO_DOMAIN);
+
+/** Fills an empty demo database, and keeps an old one looking current. */
+export async function prepareDemo(db: DB) {
+  await seedIfEmpty(db).catch((e: { code?: string }) => {
+    // Another server started at the same moment and has just added the same people.
+    if (e.code !== "23505") throw e;
+  });
+  await db.query(
+    `update requests r set needed_by = $1::date + 1 + r.id % 7 from users u
+     where u.id = r.requester_id and u.email like $2 and r.status in ('open', 'pending') and r.needed_by < $1::date`,
+    [today(), `%${DEMO_DOMAIN}`],
+  );
+}
+
+/** Adds all the demo data or none of it. */
 export async function seedIfEmpty(db: DB): Promise<boolean> {
   if ((await db.query(`select 1 from users limit 1`)).length) return false;
+  await db.tx((q) => seed({ query: q.query, tx: (fn) => fn(q), close: async () => {} }));
+  return true;
+}
+
+async function seed(db: DB) {
   const hash = await hashPassword(DEMO_PASSWORD);
   let n = 0;
   const user = async (role: string, name: string, city: keyof typeof PLACES, email = ""): Promise<User> => {
@@ -121,5 +143,4 @@ export async function seedIfEmpty(db: DB): Promise<boolean> {
   await ask(acacia, acacia, { patient: "Outpatients", kind: "volunteer", what: "Swahili sign language interpreting", n: 12, urgency: "planned", days: 10 });
   await ask(bilal, seaview, { patient: "Khadija Bibi", group: "O+", n: 2, urgency: "urgent", days: 3, note: "Planned caesarean on the third floor." });
   await ask(bilal, seaview, { patient: "Rashid Ahmed", kind: "organ", what: "Kidney", group: "B+", n: 1, urgency: "urgent", days: 0 });
-  return true;
 }
